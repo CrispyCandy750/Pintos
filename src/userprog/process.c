@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 #include "userprog/gdt.h"
 #include "userprog/pagedir.h"
 #include "userprog/tss.h"
@@ -25,6 +26,13 @@ static thread_func start_process NO_RETURN;
 static thread_func start_pthread NO_RETURN;
 static bool load(const char* file_name, void (**eip)(void), void** esp);
 bool setup_thread(void (**eip)(void), void** esp);
+
+static struct argvs {
+  int argc;
+  char **argv;
+};
+
+typedef struct argvs argvs_t;
 
 /* Initializes user programs in the system by ensuring the main
    thread has a minimal PCB so that it can execute and wait for
@@ -69,10 +77,74 @@ pid_t process_execute(const char* file_name) {
   return tid;
 }
 
+/* Remove whitespace from both ends and replace internal spaces with 0. */
+/* E.g. " ln -a -b -c \0" → "ln\0-a\0-b\0-c\0" */
+static bool trim_command_line(const char* command_line, char* trimmed_command_line, int *argc, int* trimmed_len) {
+  ASSERT(command_line != NULL);
+  ASSERT(trimmed_command_line != NULL);
+
+  char* p1 = command_line;
+  *trimmed_len = 0;
+  *argc = 0;
+
+  do {
+    while (isspace(*p1)) p1++;
+    while (!isspace(*p1) && *p1 != '\0') trimmed_command_line[(*trimmed_len)++] = *(p1++);
+    trimmed_command_line[*(trimmed_len)++] = '\0';
+    *argc++;
+  } while (*p1 != '\0');
+}
+
+/* Set the argv to the address of each command word. */
+static void set_argv(const char* trimmed_command_line, int argc, const char** argv) {
+  char *p = trimmed_command_line;
+  int cnt = 0;
+  while (cnt < argc) {
+    argv[cnt++] = p;
+    while (*p != '\0') p++;
+    p++;
+  }
+
+  argv[argc] = NULL;
+}
+
+/* Put the arguments for the initial function on the stack. */
+static bool pass_arguments_for_start(const char* command_line, void** esp) UNUSED {
+  char* trimmed_command_line = (char*) malloc (sizeof(char) * (strlen(command_line) + 1));
+  if (trimmed_command_line == NULL)
+    return false;
+
+  int argc, trimmed_len;  // trimmed_len includes the end '\0'
+  trim_command_line(command_line, trimmed_command_line, &argc, &trimmed_len);
+  
+  // arg_space is meaningful space: int for argc, char** for argv, char* for argv[0] and argv[1]
+  int arg_space = sizeof(int) + sizeof(char**) + sizeof(char*) * (argc + 1) + (trimmed_len);
+  int stack_align_space = 0x10 - (arg_space % 0x10);
+  *((uint8_t**)esp) -= (arg_space + stack_align_space);
+
+  // set argc and argv
+  *(int*)*(esp) = argc;
+  char** argv = ((char**)*(esp)) + 2;
+  *(((char***)*(esp)) + 1) = argv;
+
+  uint8_t* stack_align_bottom = (uint8_t*)(argv + argc + 1);
+  memset(stack_align_bottom, 0, sizeof(char) * stack_align_space);
+
+  char* argv_val_ptr = (char*)(stack_align_bottom + stack_align_space);
+  memcpy(argv_val_ptr, trimmed_command_line, trimmed_len * sizeof(char));
+  
+  set_argv(argv_val_ptr, argc, argv);
+
+  (*(int**)esp) -= 1; // Reserve an unit for return address;
+
+  free(trimmed_command_line);
+  return true;
+}
+
 /* A thread function that loads a user process and starts it
    running. */
-static void start_process(void* file_name_) {
-  char* file_name = (char*)file_name_;
+static void start_process(void* command_line_) {
+  char* command_line = (char*)command_line_;
   struct thread* t = thread_current();
   struct intr_frame if_;
   bool success, pcb_success;
@@ -99,8 +171,12 @@ static void start_process(void* file_name_) {
     if_.gs = if_.fs = if_.es = if_.ds = if_.ss = SEL_UDSEG;
     if_.cs = SEL_UCSEG;
     if_.eflags = FLAG_IF | FLAG_MBS;
-    success = load(file_name, &if_.eip, &if_.esp);
+    success = load(command_line, &if_.eip, &if_.esp);
   }
+
+  // if (success) {
+  //   success = pass_arguments_for_start(command_line, &(if_.esp));
+  // }
 
   /* Handle failure with succesful PCB malloc. Must free the PCB */
   if (!success && pcb_success) {
@@ -197,6 +273,16 @@ void process_activate(void) {
      This does nothing if this is not a user process. */
   tss_update();
 }
+
+
+
+/* Splits the command line to argc and argv. */
+static void split_command(const char* command_line, argvs_t* argvs) {
+  ASSERT(command_line != NULL);
+  ASSERT(command_line != NULL);
+  
+}
+
 
 /* We load ELF binaries.  The following definitions are taken
    from the ELF specification, [ELF1], more-or-less verbatim.  */
