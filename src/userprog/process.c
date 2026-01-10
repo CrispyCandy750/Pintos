@@ -21,18 +21,18 @@
 #include "threads/thread.h"
 #include "threads/vaddr.h"
 
+typedef struct {
+  int argc;
+  char **argv;
+} argv_t;
+
 static struct semaphore temporary;
 static thread_func start_process NO_RETURN;
 static thread_func start_pthread NO_RETURN;
 static bool load(const char* file_name, void (**eip)(void), void** esp);
+static argv_t* split_command_line(const char* command_line);
 bool setup_thread(void (**eip)(void), void** esp);
 
-static struct argvs {
-  int argc;
-  char **argv;
-};
-
-typedef struct argvs argvs_t;
 
 /* Initializes user programs in the system by ensuring the main
    thread has a minimal PCB so that it can execute and wait for
@@ -58,93 +58,25 @@ void userprog_init(void) {
    FILENAME.  The new thread may be scheduled (and may even exit)
    before process_execute() returns.  Returns the new process's
    process id, or TID_ERROR if the thread cannot be created. */
-pid_t process_execute(const char* file_name) {
-  char* fn_copy;
+pid_t process_execute(const char* command_line) {
+  
+  argv_t *argv;
   tid_t tid;
-
   sema_init(&temporary, 0);
-  /* Make a copy of FILE_NAME.
-     Otherwise there's a race between the caller and load(). */
-  fn_copy = palloc_get_page(0);
-  if (fn_copy == NULL)
-    return TID_ERROR;
-  strlcpy(fn_copy, file_name, PGSIZE);
+
+  // Split the argv from the initial command line.
+  argv = split_command_line(command_line);
+  ASSERT(argv);
 
   /* Create a new thread to execute FILE_NAME. */
-  tid = thread_create(file_name, PRI_DEFAULT, start_process, fn_copy);
-  if (tid == TID_ERROR)
-    palloc_free_page(fn_copy);
+  tid = thread_create(argv->argv[0], PRI_DEFAULT, start_process, argv);
   return tid;
-}
-
-/* Remove whitespace from both ends and replace internal spaces with 0. */
-/* E.g. " ln -a -b -c \0" → "ln\0-a\0-b\0-c\0" */
-static bool trim_command_line(const char* command_line, char* trimmed_command_line, int *argc, int* trimmed_len) {
-  ASSERT(command_line != NULL);
-  ASSERT(trimmed_command_line != NULL);
-
-  char* p1 = command_line;
-  *trimmed_len = 0;
-  *argc = 0;
-
-  do {
-    while (isspace(*p1)) p1++;
-    while (!isspace(*p1) && *p1 != '\0') trimmed_command_line[(*trimmed_len)++] = *(p1++);
-    trimmed_command_line[*(trimmed_len)++] = '\0';
-    *argc++;
-  } while (*p1 != '\0');
-}
-
-/* Set the argv to the address of each command word. */
-static void set_argv(const char* trimmed_command_line, int argc, const char** argv) {
-  char *p = trimmed_command_line;
-  int cnt = 0;
-  while (cnt < argc) {
-    argv[cnt++] = p;
-    while (*p != '\0') p++;
-    p++;
-  }
-
-  argv[argc] = NULL;
-}
-
-/* Put the arguments for the initial function on the stack. */
-static bool pass_arguments_for_start(const char* command_line, void** esp) UNUSED {
-  char* trimmed_command_line = (char*) malloc (sizeof(char) * (strlen(command_line) + 1));
-  if (trimmed_command_line == NULL)
-    return false;
-
-  int argc, trimmed_len;  // trimmed_len includes the end '\0'
-  trim_command_line(command_line, trimmed_command_line, &argc, &trimmed_len);
-  
-  // arg_space is meaningful space: int for argc, char** for argv, char* for argv[0] and argv[1]
-  int arg_space = sizeof(int) + sizeof(char**) + sizeof(char*) * (argc + 1) + (trimmed_len);
-  int stack_align_space = 0x10 - (arg_space % 0x10);
-  *((uint8_t**)esp) -= (arg_space + stack_align_space);
-
-  // set argc and argv
-  *(int*)*(esp) = argc;
-  char** argv = ((char**)*(esp)) + 2;
-  *(((char***)*(esp)) + 1) = argv;
-
-  uint8_t* stack_align_bottom = (uint8_t*)(argv + argc + 1);
-  memset(stack_align_bottom, 0, sizeof(char) * stack_align_space);
-
-  char* argv_val_ptr = (char*)(stack_align_bottom + stack_align_space);
-  memcpy(argv_val_ptr, trimmed_command_line, trimmed_len * sizeof(char));
-  
-  set_argv(argv_val_ptr, argc, argv);
-
-  (*(int**)esp) -= 1; // Reserve an unit for return address;
-
-  free(trimmed_command_line);
-  return true;
 }
 
 /* A thread function that loads a user process and starts it
    running. */
-static void start_process(void* command_line_) {
-  char* command_line = (char*)command_line_;
+static void start_process(void* file_name_) {
+  char* file_name = (char*)file_name_;
   struct thread* t = thread_current();
   struct intr_frame if_;
   bool success, pcb_success;
@@ -171,12 +103,8 @@ static void start_process(void* command_line_) {
     if_.gs = if_.fs = if_.es = if_.ds = if_.ss = SEL_UDSEG;
     if_.cs = SEL_UCSEG;
     if_.eflags = FLAG_IF | FLAG_MBS;
-    success = load(command_line, &if_.eip, &if_.esp);
+    success = load(file_name, &if_.eip, &if_.esp);
   }
-
-  // if (success) {
-  //   success = pass_arguments_for_start(command_line, &(if_.esp));
-  // }
 
   /* Handle failure with succesful PCB malloc. Must free the PCB */
   if (!success && pcb_success) {
@@ -203,6 +131,42 @@ static void start_process(void* command_line_) {
      and jump to it. */
   asm volatile("movl %0, %%esp; jmp intr_exit" : : "g"(&if_) : "memory");
   NOT_REACHED();
+}
+
+/* Splits the command line. */
+static argv_t* split_command_line(const char* command_line) {
+  argv_t *argv = (argv_t*) malloc (sizeof(argv_t));
+  ASSERT(argv);
+  argv->argc = 0;
+
+  // count argc;
+  const char *p = command_line;
+  do {
+    while (isspace(*p)) p++;  // skip the space
+    while (!isspace(*p) && *p != '\0') p++;  // iterate the word
+    argv->argc++;
+  } while (*p != '\0');
+
+  // split argv
+  p = command_line;
+  const char *start;
+  int i = 0, argv_len;
+  argv->argv = (char**) malloc (sizeof(char*) * (argv->argc + 1));
+  ASSERT(argv->argv);
+  do {
+    while (isspace(*p)) p++;
+    start = p;
+    while (!isspace(*p) && *p != '\0') p++;
+    argv_len = p - start;
+    argv->argv[i] = (char*) malloc (sizeof(char) * (argv_len + 1));
+    ASSERT(argv->argv[i]);
+    memcpy(argv->argv[i], start, sizeof(char) * argv_len);
+    argv->argv[i][argv_len] = '\0';
+    i++;
+  } while (*p != '\0');
+  argv->argv[argv->argc] = NULL;
+
+  return argv;
 }
 
 /* Waits for process with PID child_pid to die and returns its exit status.
@@ -273,16 +237,6 @@ void process_activate(void) {
      This does nothing if this is not a user process. */
   tss_update();
 }
-
-
-
-/* Splits the command line to argc and argv. */
-static void split_command(const char* command_line, argvs_t* argvs) {
-  ASSERT(command_line != NULL);
-  ASSERT(command_line != NULL);
-  
-}
-
 
 /* We load ELF binaries.  The following definitions are taken
    from the ELF specification, [ELF1], more-or-less verbatim.  */
