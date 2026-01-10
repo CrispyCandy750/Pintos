@@ -66,17 +66,26 @@ pid_t process_execute(const char* command_line) {
 
   // Split the argv from the initial command line.
   argv = split_command_line(command_line);
-  ASSERT(argv);
+  if (argv == NULL)
+    return TID_ERROR;
 
   /* Create a new thread to execute FILE_NAME. */
   tid = thread_create(argv->argv[0], PRI_DEFAULT, start_process, argv);
+
+  if (tid == TID_ERROR) {
+    for (int i = 0; i < argv->argc; i++)
+      palloc_free_page(argv->argv[i]);
+    palloc_free_page(argv->argv);
+    palloc_free_page(argv);
+  }
   return tid;
 }
 
 /* A thread function that loads a user process and starts it
    running. */
-static void start_process(void* file_name_) {
-  char* file_name = (char*)file_name_;
+static void start_process(void* argv_) {
+  argv_t *argv = (argv_t*) argv_;
+  char* file_name = argv->argv[0];
   struct thread* t = thread_current();
   struct intr_frame if_;
   bool success, pcb_success;
@@ -135,11 +144,12 @@ static void start_process(void* file_name_) {
 
 /* Splits the command line. */
 static argv_t* split_command_line(const char* command_line) {
-  argv_t *argv = (argv_t*) malloc (sizeof(argv_t));
-  ASSERT(argv);
+  argv_t *argv = palloc_get_page(0);
+  if (argv == NULL)
+    return NULL;
   argv->argc = 0;
 
-  // count argc;
+  // Iterate command line once to get the argc.
   const char *p = command_line;
   do {
     while (isspace(*p)) p++;  // skip the space
@@ -147,19 +157,31 @@ static argv_t* split_command_line(const char* command_line) {
     argv->argc++;
   } while (*p != '\0');
 
-  // split argv
+  // Iterate command line to split the agrv
   p = command_line;
   const char *start;
   int i = 0, argv_len;
-  argv->argv = (char**) malloc (sizeof(char*) * (argv->argc + 1));
-  ASSERT(argv->argv);
+  argv->argv = palloc_get_page(0);
+  if (argv->argv == NULL) {
+    palloc_free_page(argv);
+    return NULL;
+  }
+
   do {
     while (isspace(*p)) p++;
     start = p;
     while (!isspace(*p) && *p != '\0') p++;
     argv_len = p - start;
-    argv->argv[i] = (char*) malloc (sizeof(char) * (argv_len + 1));
-    ASSERT(argv->argv[i]);
+    argv->argv[i] = palloc_get_page(0);
+
+    if (argv->argv[i] == NULL) {
+      for (int j = 0; j < i; j++)
+        palloc_free_page(argv->argv[j]);
+      palloc_free_page(argv->argv);
+      palloc_free_page(argv);
+      return NULL;
+    }
+
     memcpy(argv->argv[i], start, sizeof(char) * argv_len);
     argv->argv[i][argv_len] = '\0';
     i++;
