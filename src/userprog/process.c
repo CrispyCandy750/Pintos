@@ -35,6 +35,14 @@ static bool pass_the_args_for_start(argv_t* argv_, void **esp);
 bool setup_thread(void (**eip)(void), void** esp);
 
 
+/* Free the memory of argv. */
+static void free_argv_t(argv_t* argv, int allocated_argc) {
+  for (int i = 0; i < allocated_argc; i++)
+    free(argv->argv[i]);
+  free(argv->argv);
+  free(argv);
+}
+
 /* Initializes user programs in the system by ensuring the main
    thread has a minimal PCB so that it can execute and wait for
    the first user process. Any additions to the PCB should be also
@@ -73,12 +81,9 @@ pid_t process_execute(const char* command_line) {
   /* Create a new thread to execute FILE_NAME. */
   tid = thread_create(argv->argv[0], PRI_DEFAULT, start_process, argv);
 
-  if (tid == TID_ERROR) {
-    for (int i = 0; i < argv->argc; i++)
-      free(argv->argv[i]);
-    free(argv->argv);
-    free(argv);
-  }
+  if (tid == TID_ERROR) 
+    free_argv_t(argv, argv->argc);
+
   return tid;
 }
 
@@ -131,11 +136,7 @@ static void start_process(void* argv_) {
   }
 
   /* Clean up. Exit on failure or jump to userspace */
-  for (int i = 0; i < argv->argc; i++) {
-    free(argv->argv[i]);
-  }
-  free(argv->argv);
-  free(argv);
+  free_argv_t(argv, argv->argc);
 
   if (!success) {
     sema_up(&temporary);
@@ -225,10 +226,7 @@ static argv_t* split_command_line(const char* command_line) {
     argv->argv[i] = (char*) malloc (sizeof(char) * (argv_len + 1));
 
     if (argv->argv[i] == NULL) {
-      for (int j = 0; j < i; j++)
-        free(argv->argv[j]);
-      free(argv->argv);
-      free(argv);
+      free_argv_t(argv, i);
       return NULL;
     }
 
