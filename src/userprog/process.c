@@ -27,6 +27,7 @@ typedef struct {
 } argv_t;
 
 static struct semaphore temporary;
+static bool is_sema_init = false;
 static thread_func start_process NO_RETURN;
 static thread_func start_pthread NO_RETURN;
 static bool load(const char* file_name, void (**eip)(void), void** esp);
@@ -71,7 +72,12 @@ pid_t process_execute(const char* command_line) {
   
   argv_t *argv;
   tid_t tid;
-  sema_init(&temporary, 0);
+
+  // sema_init only once
+  if (!is_sema_init) {
+    sema_init(&temporary, 0);
+    is_sema_init = true;
+  }
 
   // Split the argv from the initial command line.
   argv = split_command_line(command_line);
