@@ -31,6 +31,7 @@ static thread_func start_process NO_RETURN;
 static thread_func start_pthread NO_RETURN;
 static bool load(const char* file_name, void (**eip)(void), void** esp);
 static argv_t* split_command_line(const char* command_line);
+static bool pass_the_args_for_start(argv_t* argv_, void **esp);
 bool setup_thread(void (**eip)(void), void** esp);
 
 
@@ -74,9 +75,9 @@ pid_t process_execute(const char* command_line) {
 
   if (tid == TID_ERROR) {
     for (int i = 0; i < argv->argc; i++)
-      palloc_free_page(argv->argv[i]);
-    palloc_free_page(argv->argv);
-    palloc_free_page(argv);
+      free(argv->argv[i]);
+    free(argv->argv);
+    free(argv);
   }
   return tid;
 }
@@ -115,6 +116,10 @@ static void start_process(void* argv_) {
     success = load(file_name, &if_.eip, &if_.esp);
   }
 
+  if (success) {
+    success = pass_the_args_for_start(argv, &(if_.esp));
+  }
+
   /* Handle failure with succesful PCB malloc. Must free the PCB */
   if (!success && pcb_success) {
     // Avoid race where PCB is freed before t->pcb is set to NULL
@@ -126,7 +131,12 @@ static void start_process(void* argv_) {
   }
 
   /* Clean up. Exit on failure or jump to userspace */
-  palloc_free_page(file_name);
+  for (int i = 0; i < argv->argc; i++) {
+    free(argv->argv[i]);
+  }
+  free(argv->argv);
+  free(argv);
+
   if (!success) {
     sema_up(&temporary);
     thread_exit();
@@ -142,9 +152,48 @@ static void start_process(void* argv_) {
   NOT_REACHED();
 }
 
+/* Pass the arguments from argv_ to the start_() on the stack. */
+static bool pass_the_args_for_start(argv_t* argv_, void **esp) {
+  int argc = argv_->argc;
+  int argv_len[argc], total_argv_len = 0, i;
+  char **argv_val = argv_->argv;
+
+  for (i = 0; i < argc; i++) {
+    argv_len[i] = strlen(argv_val[i]) + 1;
+    total_argv_len += argv_len[i];
+  }
+  
+  // arg_space is meaningful space: int for argc, char** for argv, char* for argv[0] and argv[1]
+  int arg_space = sizeof(int) + sizeof(char**) + sizeof(char*) * (argc + 1) + (total_argv_len);
+  int stack_align_space = 0x10 - (arg_space % 0x10);
+  *((uint8_t**)esp) -= (arg_space + stack_align_space);
+
+  // set argc and argv
+  *(int*)*(esp) = argc;
+  char** argv = ((char**)*(esp)) + 2;
+  *(((char***)*(esp)) + 1) = argv;
+
+  // set the stack-align space to zero.
+  uint8_t* stack_align_bottom = (uint8_t*)(argv + argc + 1);
+  memset(stack_align_bottom, 0, sizeof(char) * stack_align_space);
+
+  // Copy the argv_value to the stack and set the argv array on the stack.
+  i = 0;
+  argv[0] = (char*)(stack_align_bottom + stack_align_space);
+  do {
+    memcpy(argv[i], argv_val[i], sizeof(char) * (argv_len[i] + 1));
+    argv[i + 1] = argv[i] + argv_len[i];
+    i++;
+  } while (i < argc);
+  argv[argc] = NULL;
+
+  (*(int**)esp) -= 1; // Reserve an unit for return address;
+  return true;
+}
+
 /* Splits the command line. */
 static argv_t* split_command_line(const char* command_line) {
-  argv_t *argv = palloc_get_page(0);
+  argv_t *argv = (argv_t*) malloc (sizeof(argv_t));
   if (argv == NULL)
     return NULL;
   argv->argc = 0;
@@ -161,9 +210,10 @@ static argv_t* split_command_line(const char* command_line) {
   p = command_line;
   const char *start;
   int i = 0, argv_len;
-  argv->argv = palloc_get_page(0);
+
+  argv->argv = (char**) malloc (sizeof(char*) * (argv->argc + 1));
   if (argv->argv == NULL) {
-    palloc_free_page(argv);
+    free(argv);
     return NULL;
   }
 
@@ -172,13 +222,13 @@ static argv_t* split_command_line(const char* command_line) {
     start = p;
     while (!isspace(*p) && *p != '\0') p++;
     argv_len = p - start;
-    argv->argv[i] = palloc_get_page(0);
+    argv->argv[i] = (char*) malloc (sizeof(char) * (argv_len + 1));
 
     if (argv->argv[i] == NULL) {
       for (int j = 0; j < i; j++)
-        palloc_free_page(argv->argv[j]);
-      palloc_free_page(argv->argv);
-      palloc_free_page(argv);
+        free(argv->argv[j]);
+      free(argv->argv);
+      free(argv);
       return NULL;
     }
 
