@@ -55,7 +55,6 @@ static void free_argv_t(argv_t* argv) {
 static void free_process_aux_t(process_aux_t* process_aux) {
   ASSERT(process_aux);
   free_argv_t(process_aux->argv_);
-
   free(process_aux);
 }
 
@@ -63,8 +62,6 @@ static void process_aux_init(process_aux_t** process_aux) {
   ASSERT(process_aux);
   *process_aux = (process_aux_t*) malloc (sizeof(process_aux_t));
   if (*process_aux == NULL) return;
-
-  // (*process_aux)->load_success = true;
   sema_init(&((*process_aux)->sema), 0);
 }
 
@@ -121,10 +118,8 @@ pid_t process_execute(const char* command_line) {
     free(process_aux);
   } else {
     sema_down(&(process_aux->sema)); // Wait the child process loads its executable
-    // sema_down(&temporary);
     if (!load_success) {  // Failed to load
       tid = TID_ERROR;
-      free_process_aux_t(process_aux);
     }
   }
 
@@ -184,14 +179,11 @@ static void start_process(void* process_aux_) {
 
   if (!success) {
     process_aux->load_success = false;
-    // sema_up(&temporary);
     sema_up(&(process_aux->sema));
-    // sema_up(&temporary);
     thread_exit();
   } else {
     *(process_aux->load_success) = true;
     sema_up(&(process_aux->sema));
-    // sema_up(&temporary);
     /* Clean up. Exit on failure or jump to userspace */
     free_process_aux_t(process_aux);
   }
