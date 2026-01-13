@@ -28,7 +28,8 @@ typedef struct {
 
 typedef struct {
   argv_t* argv_;
-  bool load_success;
+  bool* load_success;
+  struct semaphore sema;
 } process_aux_t;
 
 
@@ -52,8 +53,19 @@ static void free_argv_t(argv_t* argv) {
 
 /* Free the memory of process_aux */
 static void free_process_aux_t(process_aux_t* process_aux) {
+  ASSERT(process_aux);
   free_argv_t(process_aux->argv_);
+
   free(process_aux);
+}
+
+static void process_aux_init(process_aux_t** process_aux) {
+  ASSERT(process_aux);
+  *process_aux = (process_aux_t*) malloc (sizeof(process_aux_t));
+  if (*process_aux == NULL) return;
+
+  // (*process_aux)->load_success = true;
+  sema_init(&((*process_aux)->sema), 0);
 }
 
 /* Initializes user programs in the system by ensuring the main
@@ -84,7 +96,8 @@ pid_t process_execute(const char* command_line) {
   
   argv_t *argv;
   tid_t tid;
-  process_aux_t* process_aux = (process_aux_t*) malloc (sizeof(process_aux));
+  process_aux_t* process_aux;
+  process_aux_init(&process_aux);
   if (process_aux == NULL) return TID_ERROR;
 
   // sema_init only once
@@ -99,11 +112,21 @@ pid_t process_execute(const char* command_line) {
     return TID_ERROR;
   process_aux->argv_ = argv;
 
+  bool load_success = true;
+  process_aux->load_success = &load_success;
   /* Create a new thread to execute FILE_NAME. */
   tid = thread_create(argv->argv[0], PRI_DEFAULT, start_process, process_aux);
 
-  if (tid == TID_ERROR)
+  if (tid == TID_ERROR) {
     free(process_aux);
+  } else {
+    sema_down(&(process_aux->sema)); // Wait the child process loads its executable
+    // sema_down(&temporary);
+    if (!load_success) {  // Failed to load
+      tid = TID_ERROR;
+      free_process_aux_t(process_aux);
+    }
+  }
 
   return tid;
 }
@@ -159,12 +182,18 @@ static void start_process(void* process_aux_) {
     free(pcb_to_free);
   }
 
-  /* Clean up. Exit on failure or jump to userspace */
-  free_process_aux_t(process_aux);
-
   if (!success) {
-    sema_up(&temporary);
+    process_aux->load_success = false;
+    // sema_up(&temporary);
+    sema_up(&(process_aux->sema));
+    // sema_up(&temporary);
     thread_exit();
+  } else {
+    *(process_aux->load_success) = true;
+    sema_up(&(process_aux->sema));
+    // sema_up(&temporary);
+    /* Clean up. Exit on failure or jump to userspace */
+    free_process_aux_t(process_aux);
   }
 
   /* Start the user process by simulating a return from an
