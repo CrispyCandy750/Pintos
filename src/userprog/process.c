@@ -26,6 +26,13 @@ typedef struct {
   char **argv;
 } argv_t;
 
+typedef struct {
+  argv_t* argv_;
+  bool load_success;
+} process_aux_t;
+
+
+
 static struct semaphore temporary;
 static bool is_sema_init = false;
 static thread_func start_process NO_RETURN;
@@ -35,13 +42,18 @@ static argv_t* split_command_line(const char* command_line);
 static bool pass_the_args_for_start(argv_t* argv_, void **esp);
 bool setup_thread(void (**eip)(void), void** esp);
 
-
 /* Free the memory of argv. */
-static void free_argv_t(argv_t* argv, int allocated_argc) {
-  for (int i = 0; i < allocated_argc; i++)
+static void free_argv_t(argv_t* argv) {
+  for (int i = 0; i < argv->argc; i++)
     free(argv->argv[i]);
   free(argv->argv);
   free(argv);
+}
+
+/* Free the memory of process_aux */
+static void free_process_aux_t(process_aux_t* process_aux) {
+  free_argv_t(process_aux->argv_);
+  free(process_aux);
 }
 
 /* Initializes user programs in the system by ensuring the main
@@ -72,6 +84,8 @@ pid_t process_execute(const char* command_line) {
   
   argv_t *argv;
   tid_t tid;
+  process_aux_t* process_aux = (process_aux_t*) malloc (sizeof(process_aux));
+  if (process_aux == NULL) return TID_ERROR;
 
   // sema_init only once
   if (!is_sema_init) {
@@ -83,20 +97,24 @@ pid_t process_execute(const char* command_line) {
   argv = split_command_line(command_line);
   if (argv == NULL)
     return TID_ERROR;
+  process_aux->argv_ = argv;
 
   /* Create a new thread to execute FILE_NAME. */
-  tid = thread_create(argv->argv[0], PRI_DEFAULT, start_process, argv);
+  tid = thread_create(argv->argv[0], PRI_DEFAULT, start_process, process_aux);
 
-  if (tid == TID_ERROR) 
-    free_argv_t(argv, argv->argc);
+  if (tid == TID_ERROR)
+    free(process_aux);
 
   return tid;
 }
 
 /* A thread function that loads a user process and starts it
    running. */
-static void start_process(void* argv_) {
-  argv_t *argv = (argv_t*) argv_;
+static void start_process(void* process_aux_) {
+  ASSERT(process_aux_ != NULL);
+
+  process_aux_t* process_aux = (process_aux_t*) process_aux_;
+  argv_t *argv = process_aux->argv_;
   char* file_name = argv->argv[0];
   struct thread* t = thread_current();
   struct intr_frame if_;
@@ -142,7 +160,7 @@ static void start_process(void* argv_) {
   }
 
   /* Clean up. Exit on failure or jump to userspace */
-  free_argv_t(argv, argv->argc);
+  free_process_aux_t(process_aux);
 
   if (!success) {
     sema_up(&temporary);
@@ -203,22 +221,23 @@ static argv_t* split_command_line(const char* command_line) {
   argv_t *argv = (argv_t*) malloc (sizeof(argv_t));
   if (argv == NULL)
     return NULL;
-  argv->argc = 0;
+  int argc = 0;
 
   // Iterate command line once to get the argc.
   const char *p = command_line;
   do {
     while (isspace(*p)) p++;  // skip the space
     while (!isspace(*p) && *p != '\0') p++;  // iterate the word
-    argv->argc++;
+    argc++;
   } while (*p != '\0');
 
   // Iterate command line to split the agrv
   p = command_line;
   const char *start;
-  int i = 0, argv_len;
+  argv->argc = 0;
+  int argv_len;
 
-  argv->argv = (char**) malloc (sizeof(char*) * (argv->argc + 1));
+  argv->argv = (char**) malloc (sizeof(char*) * (argc + 1));
   if (argv->argv == NULL) {
     free(argv);
     return NULL;
@@ -229,18 +248,18 @@ static argv_t* split_command_line(const char* command_line) {
     start = p;
     while (!isspace(*p) && *p != '\0') p++;
     argv_len = p - start;
-    argv->argv[i] = (char*) malloc (sizeof(char) * (argv_len + 1));
+    argv->argv[argv->argc] = (char*) malloc (sizeof(char) * (argv_len + 1));
 
-    if (argv->argv[i] == NULL) {
-      free_argv_t(argv, i);
+    if (argv->argv[argv->argc] == NULL) {
+      free_argv_t(argv);
       return NULL;
     }
 
-    memcpy(argv->argv[i], start, sizeof(char) * argv_len);
-    argv->argv[i][argv_len] = '\0';
-    i++;
+    memcpy(argv->argv[argv->argc], start, sizeof(char) * argv_len);
+    argv->argv[argv->argc][argv_len] = '\0';
+    argv->argc++;
   } while (*p != '\0');
-  argv->argv[argv->argc] = NULL;
+  argv->argv[argc] = NULL;
 
   return argv;
 }
