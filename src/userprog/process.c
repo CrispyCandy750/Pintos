@@ -28,8 +28,8 @@ typedef struct {
 
 typedef struct {
   argv_t* argv_;
-  bool* load_success;
-  struct semaphore sema;
+  bool *load_success;
+  struct semaphore *sema;
 } process_aux_t;
 
 
@@ -62,7 +62,6 @@ static void process_aux_init(process_aux_t** process_aux) {
   ASSERT(process_aux);
   *process_aux = (process_aux_t*) malloc (sizeof(process_aux_t));
   if (*process_aux == NULL) return;
-  sema_init(&((*process_aux)->sema), 0);
 }
 
 /* Initializes user programs in the system by ensuring the main
@@ -107,7 +106,11 @@ pid_t process_execute(const char* command_line) {
   argv = split_command_line(command_line);
   if (argv == NULL)
     return TID_ERROR;
+
   process_aux->argv_ = argv;
+  struct semaphore sema;
+  sema_init(&sema, 0);
+  process_aux->sema = &sema;
 
   bool load_success = true;
   process_aux->load_success = &load_success;
@@ -117,7 +120,7 @@ pid_t process_execute(const char* command_line) {
   if (tid == TID_ERROR) {
     free(process_aux);
   } else {
-    sema_down(&(process_aux->sema)); // Wait the child process loads its executable
+    sema_down(&sema); // Wait the child process loads its executable
     if (!load_success) {  // Failed to load
       tid = TID_ERROR;
     }
@@ -179,11 +182,11 @@ static void start_process(void* process_aux_) {
 
   if (!success) {
     process_aux->load_success = false;
-    sema_up(&(process_aux->sema));
+    sema_up(process_aux->sema);
     thread_exit();
   } else {
     *(process_aux->load_success) = true;
-    sema_up(&(process_aux->sema));
+    sema_up(process_aux->sema);
     /* Clean up. Exit on failure or jump to userspace */
     free_process_aux_t(process_aux);
   }
