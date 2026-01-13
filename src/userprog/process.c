@@ -180,15 +180,12 @@ static void start_process(void* process_aux_) {
     free(pcb_to_free);
   }
 
+  *(process_aux->load_success) = success;
+  sema_up(process_aux->sema);
+  free_process_aux_t(process_aux);
+
   if (!success) {
-    process_aux->load_success = false;
-    sema_up(process_aux->sema);
     thread_exit();
-  } else {
-    *(process_aux->load_success) = true;
-    sema_up(process_aux->sema);
-    /* Clean up. Exit on failure or jump to userspace */
-    free_process_aux_t(process_aux);
   }
 
   /* Start the user process by simulating a return from an
