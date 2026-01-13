@@ -3,7 +3,9 @@
 #include <syscall-nr.h>
 #include "threads/interrupt.h"
 #include "threads/thread.h"
+#include "threads/vaddr.h"
 #include "userprog/process.h"
+#include "devices/shutdown.h"
 
 static void syscall_handler(struct intr_frame*);
 
@@ -27,5 +29,12 @@ static void syscall_handler(struct intr_frame* f UNUSED) {
     process_exit();
   } else if (args[0] == SYS_PRACTICE) {
     f->eax = args[1] + 1;
+  } else if (args[0] == SYS_HALT) {
+    shutdown_power_off();
+  } else if (args[0] == SYS_EXEC) {
+    char *cmd_line = (char*) args[1];
+    // 1. 首先要检查这个cmd是否越界
+    ASSERT(is_user_vaddr(cmd_line));
+    f->eax = process_execute(cmd_line);
   }
 }
