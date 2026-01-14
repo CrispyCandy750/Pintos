@@ -14,6 +14,8 @@ static void syscall_handler(struct intr_frame*);
 
 static void syscall_exec_handler(uint32_t* args, uint32_t* eax);
 
+static uint32_t get_user_uint32(const uint32_t* addr);
+
 void syscall_init(void) { intr_register_int(0x30, 3, INTR_ON, syscall_handler, "syscall"); }
 
 static void process_exit_(int exit_code) {
@@ -34,15 +36,23 @@ static void syscall_handler(struct intr_frame* f UNUSED) {
 
   /* printf("System call number: %d\n", args[0]); */
 
-  if (args[0] == SYS_EXIT) {
-    f->eax = args[1];
-    process_exit_(f->eax);
-  } else if (args[0] == SYS_PRACTICE) {
-    f->eax = args[1] + 1;
-  } else if (args[0] == SYS_HALT) {
-    shutdown_power_off();
-  } else if (args[0] == SYS_EXEC) {
-    syscall_exec_handler(args, &(f->eax));
+  uint32_t syscall_number = get_user_uint32(&args[0]);
+
+  switch (syscall_number) {
+    case SYS_EXIT:
+      f->eax = get_user_uint32(&args[1]);
+      process_exit_(f->eax);
+      break;
+    case SYS_PRACTICE:
+      f->eax = (uint32_t)(((int) get_user_uint32(&args[1])) + 1);
+      break;
+    case SYS_HALT:
+      shutdown_power_off();
+      break;
+    case SYS_EXEC:
+      syscall_exec_handler(args, &(f->eax));
+      break;
+    default: break;
   }
 }
 
@@ -74,17 +84,32 @@ static int get_user_byte(const uint8_t* addr) {
   return get_user(addr);
 }
 
+/* Returns the uint32 from the user space;  */
+static uint32_t get_user_uint32(const uint32_t* addr) {
+  int n = sizeof(uint32_t) / sizeof(uint8_t), temp;
+  uint8_t uint32[n];
+  uint8_t* p = (uint8_t*) addr;
+  for (int i = 0; i < n; i++) {
+    temp = get_user_byte(p++);
+    if (temp == -1)
+      process_exit_(-1);
+    uint32[i] = (uint8_t) temp;
+  }
+  return ((uint32_t*) uint32)[0];
+}
+
 /* Copy the char from the user space. */
-static bool copy_from_user_space(uint8_t* dest, uint8_t* src) {
+static bool copy_from_user_space(uint8_t* dest, uint8_t* src, uint8_t end_byte, size_t max_size) {
   if (dest == NULL || src == NULL)
     return false;
   uint8_t* s = src, *d = dest;
-  int user_byte, i = 0;
+  int user_byte;
+  size_t i = 0;
   do {
     user_byte = get_user_byte(s++);
     if (user_byte == -1) return false;
     *(d++) = (char) user_byte;
-  } while ((char) user_byte != '\0' && (++i) < PGSIZE);
+  } while ((uint8_t) user_byte != end_byte && (++i) < max_size);
   return true;
 }
 
@@ -99,7 +124,7 @@ static void syscall_exec_handler(uint32_t* args, uint32_t* eax) {
   }
 
   if (success) {
-    success = copy_from_user_space((uint8_t*)cmd_line, cmd_line_);
+    success = copy_from_user_space((uint8_t*)cmd_line, cmd_line_, '\0', PGSIZE);
   }
 
   if (!success) {
