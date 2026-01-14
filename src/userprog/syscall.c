@@ -5,14 +5,16 @@
 #include "threads/thread.h"
 #include "threads/vaddr.h"
 #include "threads/palloc.h"
+#include "threads/malloc.h"
 #include "userprog/process.h"
 #include "userprog/pagedir.h"
 #include "devices/shutdown.h"
-// #include <stdlib.h>
 
 static void syscall_handler(struct intr_frame*);
 
 static void syscall_exec_handler(uint32_t* args, uint32_t* eax);
+
+static bool copy_from_user_space(uint8_t* dest, uint8_t* src, uint8_t end_byte, size_t max_size);
 
 static uint32_t get_user_uint32(const uint32_t* addr);
 
@@ -25,6 +27,15 @@ static void process_exit_(int exit_code) {
 
 
 static void syscall_handler(struct intr_frame* f UNUSED) {
+
+  // struct intr_frame *f_cp = (struct intr_frame*) malloc (sizeof(struct intr_frame));
+  // if (f_cp == NULL) process_exit_(-1);
+  // if (!copy_from_user_space((uint8_t*)f_cp, (uint8_t*)f, -1, sizeof(struct intr_frame))) {
+  //   free(f_cp);
+  //   process_exit_(-1);
+  // }
+
+  // uint32_t* args = ((uint32_t*)f_cp->esp);
   uint32_t* args = ((uint32_t*)f->esp);
 
   /*
@@ -40,7 +51,7 @@ static void syscall_handler(struct intr_frame* f UNUSED) {
 
   switch (syscall_number) {
     case SYS_EXIT:
-      f->eax = get_user_uint32(&args[1]);
+      f->eax = (int) get_user_uint32(&args[1]);
       process_exit_(f->eax);
       break;
     case SYS_PRACTICE:
@@ -114,7 +125,7 @@ static bool copy_from_user_space(uint8_t* dest, uint8_t* src, uint8_t end_byte, 
 }
 
 static void syscall_exec_handler(uint32_t* args, uint32_t* eax) {
-  uint8_t *cmd_line_ = (uint8_t*) args[1];
+  uint8_t *cmd_line_ = (uint8_t*) get_user_uint32(&args[1]);
   char *cmd_line;
   bool success = (cmd_line_ != NULL);
 
