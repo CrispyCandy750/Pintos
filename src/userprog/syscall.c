@@ -28,14 +28,6 @@ static void process_exit_(int exit_code) {
 
 static void syscall_handler(struct intr_frame* f UNUSED) {
 
-  // struct intr_frame *f_cp = (struct intr_frame*) malloc (sizeof(struct intr_frame));
-  // if (f_cp == NULL) process_exit_(-1);
-  // if (!copy_from_user_space((uint8_t*)f_cp, (uint8_t*)f, -1, sizeof(struct intr_frame))) {
-  //   free(f_cp);
-  //   process_exit_(-1);
-  // }
-
-  // uint32_t* args = ((uint32_t*)f_cp->esp);
   uint32_t* args = ((uint32_t*)f->esp);
 
   /*
