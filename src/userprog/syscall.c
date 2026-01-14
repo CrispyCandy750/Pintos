@@ -81,7 +81,7 @@ static bool copy_from_user_space(uint8_t* dest, uint8_t* src) {
   uint8_t* s = src, *d = dest;
   int user_byte, i = 0;
   do {
-    user_byte = get_user_byte(s);
+    user_byte = get_user_byte(s++);
     if (user_byte == -1) return false;
     *(d++) = (char) user_byte;
   } while ((char) user_byte != '\0' && (++i) < PGSIZE);
@@ -100,14 +100,13 @@ static void syscall_exec_handler(uint32_t* args, uint32_t* eax) {
 
   if (success) {
     success = copy_from_user_space((uint8_t*)cmd_line, cmd_line_);
-    palloc_free_page(cmd_line);
   }
 
   if (!success) {
     *eax = -1;
     process_exit_(-1);
   }
-
   *eax = process_execute(cmd_line); 
+  palloc_free_page(cmd_line);
 }
 
