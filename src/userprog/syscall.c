@@ -21,7 +21,7 @@ static uint32_t get_user_uint32(const uint32_t* addr);
 void syscall_init(void) { intr_register_int(0x30, 3, INTR_ON, syscall_handler, "syscall"); }
 
 static void process_exit_(int exit_code) {
-  printf("%s: exit(%d)\n", thread_current()->pcb->process_name, exit_code);
+  handle_exit_code(exit_code);
   process_exit();
 }
 
@@ -43,7 +43,7 @@ static void syscall_handler(struct intr_frame* f UNUSED) {
 
   switch (syscall_number) {
     case SYS_EXIT:
-      f->eax = (int) get_user_uint32(&args[1]);
+      f->eax = get_user_uint32(&args[1]);
       process_exit_(f->eax);
       break;
     case SYS_PRACTICE:
@@ -54,6 +54,10 @@ static void syscall_handler(struct intr_frame* f UNUSED) {
       break;
     case SYS_EXEC:
       syscall_exec_handler(args, &(f->eax));
+      break;
+    case SYS_WAIT:
+      pid_t child_pid = (pid_t) get_user_uint32(&args[1]);
+      f->eax = (uint32_t) process_wait(child_pid);
       break;
     default: break;
   }

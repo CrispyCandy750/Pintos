@@ -28,8 +28,6 @@ typedef struct {
 
 typedef struct {
   argv_t* argv_;
-  bool *load_success;
-  struct semaphore *sema;
   synched_status_t *synched_status;
 } process_aux_t;
 
@@ -128,15 +126,8 @@ pid_t process_execute(const char* command_line) {
   argv = split_command_line(command_line);
   if (argv == NULL)
     return TID_ERROR;
-
   process_aux->argv_ = argv;
-  struct semaphore sema;
-  sema_init(&sema, 0);
-  process_aux->sema = &sema;
-
-  bool load_success = true;
-  process_aux->load_success = &load_success;
-  // TODO: process_aux中需要创建新的child_exit_status_t，然后传递给子进程
+  
   synched_status_t* synched_status;
   synched_status_init(&synched_status);
   if (synched_status == NULL) {
@@ -151,19 +142,8 @@ pid_t process_execute(const char* command_line) {
   if (tid == TID_ERROR) {
     free(process_aux);
   } else {
-    // TODO: 这里的sema应该是可以使用一个信号量的, 包括load_success, 应该也是可以使用同一个信号量的, 也就是说是不需要新的情况的了
-    // sema_down(&sema); // Wait the child process loads its executable
-    // if (!load_success) {  // Failed to load
-    //   tid = TID_ERROR;
-    // }
-
     if (get_status(synched_status)) {
       synched_status->child_pid = tid;
-
-      // struct process* thread = thread_current()->pcb;
-      // initialize the child_status_list
-      // list_init(&(t->pcb->child_status_list));
-
       list_push_back(&(thread_current()->pcb->child_status_list), &(synched_status->elem));
     } else {
       tid = TID_ERROR;
@@ -230,8 +210,6 @@ static void start_process(void* process_aux_) {
   }
 
   put_status(synched_status, (int) success);
-  // *(process_aux->load_success) = success;
-  // sema_up(process_aux->sema);
   free_process_aux_t(process_aux);
   t->exit_status = synched_status;
 
@@ -336,6 +314,21 @@ static argv_t* split_command_line(const char* command_line) {
   return argv;
 }
 
+/* Remove and returns the synched_status_t with given pid. */
+static synched_status_t* remove_child_status(pid_t pid) {
+  struct list child_status_list = thread_current()->pcb->child_status_list;
+  struct list_elem *e;
+  synched_status_t* synched_status = NULL;
+  for (e = list_head(&child_status_list); e != list_tail(&child_status_list); e = list_next(e)) {
+    synched_status = list_entry(e, synched_status_t, elem);
+    if (synched_status->child_pid == pid) {
+      list_remove(e);
+      break;
+    }
+  }
+  return synched_status;
+}
+
 /* Waits for process with PID child_pid to die and returns its exit status.
    If it was terminated by the kernel (i.e. killed due to an
    exception), returns -1.  If child_pid is invalid or if it was not a
@@ -345,13 +338,16 @@ static argv_t* split_command_line(const char* command_line) {
 
    This function will be implemented in problem 2-2.  For now, it
    does nothing. */
-  
 /**
- * TODO: 这里要根据pid来获取
+ * TODO: 1. 首先根据pid来获取对应的synched_status，并且直接删除，如果为空的话，那么就直接返回NULL
+ * TODO: 2. 否则的话就根据返回status
  */
 int process_wait(pid_t child_pid UNUSED) {
-  sema_down(&temporary);
-  return 0;
+  synched_status_t* child_exit_status = remove_child_status(child_pid);
+  if (child_exit_status == NULL)
+    return -1;
+  // sema_down(&temporary);
+  return get_status(child_exit_status);
 }
 
 /* Free the current process's resources. */
@@ -391,6 +387,13 @@ void process_exit(void) {
 
   sema_up(&temporary);
   thread_exit();
+}
+
+/* Set the exit status of current process and print the exit code. */
+void handle_exit_code(int exit_code) {
+  struct thread* t = thread_current();
+  put_status(t->exit_status, exit_code);
+  printf("%s: exit(%d)\n", t->pcb->process_name, exit_code);
 }
 
 /* Sets up the CPU for running user code in the current
