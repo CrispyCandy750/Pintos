@@ -30,8 +30,8 @@ typedef struct {
   argv_t* argv_;
   bool *load_success;
   struct semaphore *sema;
+  synched_status_t *synched_status;
 } process_aux_t;
-
 
 
 static struct semaphore temporary;
@@ -64,6 +64,25 @@ static void process_aux_init(process_aux_t** process_aux) {
   if (*process_aux == NULL) return;
 }
 
+static void synched_status_init(synched_status_t** synched_status) {
+  ASSERT(synched_status != NULL);
+  *synched_status = (synched_status_t*) malloc (sizeof(synched_status_t));
+  if (*synched_status == NULL) return;
+  (*synched_status)->child_pid = 0;
+  sema_init(&((*synched_status)->sema), 0);
+  (*synched_status)->status = 0;
+}
+
+int get_status(synched_status_t* synched_status) {
+  sema_down(&(synched_status->sema));
+  return synched_status->status;
+}
+
+void put_status(synched_status_t* synched_status, int status) {
+  synched_status->status = status;
+  sema_up(&synched_status->sema);
+}
+
 /* Initializes user programs in the system by ensuring the main
    thread has a minimal PCB so that it can execute and wait for
    the first user process. Any additions to the PCB should be also
@@ -82,6 +101,9 @@ void userprog_init(void) {
 
   /* Kill the kernel if we did not succeed */
   ASSERT(success);
+
+  // initialize the child_status_list
+  list_init(&(t->pcb->child_status_list));
 }
 
 /* Starts a new thread running a user program loaded from
@@ -114,15 +136,38 @@ pid_t process_execute(const char* command_line) {
 
   bool load_success = true;
   process_aux->load_success = &load_success;
+  // TODO: process_aux中需要创建新的child_exit_status_t，然后传递给子进程
+  synched_status_t* synched_status;
+  synched_status_init(&synched_status);
+  if (synched_status == NULL) {
+    free_argv_t(argv);
+    return TID_ERROR;
+  }
+  process_aux->synched_status = synched_status;
+
   /* Create a new thread to execute FILE_NAME. */
   tid = thread_create(argv->argv[0], PRI_DEFAULT, start_process, process_aux);
 
   if (tid == TID_ERROR) {
     free(process_aux);
   } else {
-    sema_down(&sema); // Wait the child process loads its executable
-    if (!load_success) {  // Failed to load
+    // TODO: 这里的sema应该是可以使用一个信号量的, 包括load_success, 应该也是可以使用同一个信号量的, 也就是说是不需要新的情况的了
+    // sema_down(&sema); // Wait the child process loads its executable
+    // if (!load_success) {  // Failed to load
+    //   tid = TID_ERROR;
+    // }
+
+    if (get_status(synched_status)) {
+      synched_status->child_pid = tid;
+
+      // struct process* thread = thread_current()->pcb;
+      // initialize the child_status_list
+      // list_init(&(t->pcb->child_status_list));
+
+      list_push_back(&(thread_current()->pcb->child_status_list), &(synched_status->elem));
+    } else {
       tid = TID_ERROR;
+      free(synched_status);  
     }
   }
 
@@ -136,6 +181,7 @@ static void start_process(void* process_aux_) {
 
   process_aux_t* process_aux = (process_aux_t*) process_aux_;
   argv_t *argv = process_aux->argv_;
+  synched_status_t* synched_status = process_aux->synched_status;
   char* file_name = argv->argv[0];
   struct thread* t = thread_current();
   struct intr_frame if_;
@@ -155,6 +201,9 @@ static void start_process(void* process_aux_) {
     // Continue initializing the PCB as normal
     t->pcb->main_thread = t;
     strlcpy(t->pcb->process_name, t->name, sizeof t->name);
+
+    // initialize the child_status_list
+    list_init(&(t->pcb->child_status_list));
   }
 
   /* Initialize interrupt frame and load executable. */
@@ -180,9 +229,11 @@ static void start_process(void* process_aux_) {
     free(pcb_to_free);
   }
 
-  *(process_aux->load_success) = success;
-  sema_up(process_aux->sema);
+  put_status(synched_status, (int) success);
+  // *(process_aux->load_success) = success;
+  // sema_up(process_aux->sema);
   free_process_aux_t(process_aux);
+  t->exit_status = synched_status;
 
   if (!success) {
     thread_exit();
@@ -294,6 +345,10 @@ static argv_t* split_command_line(const char* command_line) {
 
    This function will be implemented in problem 2-2.  For now, it
    does nothing. */
+  
+/**
+ * TODO: 这里要根据pid来获取
+ */
 int process_wait(pid_t child_pid UNUSED) {
   sema_down(&temporary);
   return 0;
