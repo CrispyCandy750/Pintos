@@ -1,0 +1,35 @@
+#include "userprog/shared-data.h"
+#include "threads/malloc.h"
+#include <stdlib.h>
+
+
+void shared_data_init(shared_data_t** shared_data_) {
+    ASSERT(shared_data_ != NULL);
+    *shared_data_ = (shared_data_t*) malloc (sizeof(shared_data_t));
+    if (*shared_data_ == NULL) return;
+    
+    shared_data_t *shared_data = *shared_data_;
+    shared_data->id = 0;
+    sema_init(&(shared_data->sema), 0);
+    shared_data->data = 0;
+    shared_data->ref_cnt = 2; // 2 processes use it to share data, i.e. status/
+    lock_init(&shared_data->lock);
+}
+
+int read_shared_data(shared_data_t* shared_data) {
+    sema_down(&shared_data->sema);
+    return shared_data->data;
+}
+
+void write_shared_data(shared_data_t* shared_data, int data) {
+    shared_data->data = data;
+    sema_up(&shared_data->sema);
+}
+
+void try_to_free_shared_data(shared_data_t* shared_data) {
+    lock_acquire(&shared_data->lock);
+    shared_data->ref_cnt--;
+    lock_release(&shared_data->lock);
+    if (shared_data->ref_cnt == 0)
+        free(shared_data);
+}

@@ -21,7 +21,9 @@ static uint32_t get_user_uint32(const uint32_t* addr);
 void syscall_init(void) { intr_register_int(0x30, 3, INTR_ON, syscall_handler, "syscall"); }
 
 static void process_exit_(int exit_code) {
-  handle_exit_code(exit_code);
+  struct thread* t = thread_current();
+  write_shared_data(t->exit_status, exit_code);
+  printf("%s: exit(%d)\n", t->pcb->process_name, exit_code);
   process_exit();
 }
 
