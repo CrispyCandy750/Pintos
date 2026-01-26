@@ -1,5 +1,3 @@
-
-
 #include "threads/thread.h"
 #include <debug.h>
 #include <stddef.h>

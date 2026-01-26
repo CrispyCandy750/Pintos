@@ -78,7 +78,7 @@ static void kill(struct intr_frame* f) {
       printf("%s: dying due to interrupt %#04x (%s).\n", thread_name(), f->vec_no,
              intr_name(f->vec_no));
       intr_dump_frame(f);
-      write_shared_data(thread_current()->exit_status, -1);
+      put_status(thread_current()->exit_status, -1);
       process_exit();
       NOT_REACHED();
 
@@ -87,8 +87,7 @@ static void kill(struct intr_frame* f) {
          Kernel code shouldn't throw exceptions.  (Page faults
          may cause kernel exceptions--but they shouldn't arrive
          here.)  Panic the kernel to make the point.  */
-      printf("hello, world");
-      intr_dump_frame(f);
+      // intr_dump_frame(f);
       // PANIC("Kernel bug - unexpected interrupt in kernel");
       f->eip = (void (*)(void)) f->eax;
       f->eax = 0xffffffff;

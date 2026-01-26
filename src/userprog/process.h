@@ -17,16 +17,12 @@ typedef tid_t pid_t;
 typedef void (*pthread_fun)(void*);
 typedef void (*stub_fun)(pthread_fun, void*);
 
-// typedef struct synched_status {
-//    pid_t child_pid;
-//    struct semaphore sema;
-//    int status;
-//    struct list_elem elem;
-
-//    /* ref_cnt and lock for free the synched_status_t struct. */
-//    int ref_cnt;
-//    struct lock lock;
-// } synched_status_t;
+typedef struct synched_status {
+   pid_t child_pid;
+   struct semaphore sema;
+   int status;
+   struct list_elem elem;
+} synched_status_t;
 
 /* The process control block for a given process. Since
    there can be multiple threads per process, we need a separate
@@ -47,6 +43,7 @@ pid_t process_execute(const char* file_name);
 int process_wait(pid_t);
 void process_exit(void);
 void process_activate(void);
+void handle_exit_code(int exit_code);
 
 bool is_main_thread(struct thread*, struct process*);
 pid_t get_pid(struct process*);
@@ -57,10 +54,7 @@ void pthread_exit(void);
 void pthread_exit_main(void);
 
 // void synched_status_init(synched_status_t* synched_status);
-// int get_status(synched_status_t* synched_status);
-// void put_status(synched_status_t* synched_status, int status);
-
-/* Modify the ref_cnt with given bias (e.g. 1 or -1) */
-// void change_ref_cnt(synched_status_t* synched_status, int bias);
+int get_status(synched_status_t* synched_status);
+void put_status(synched_status_t* synched_status, int status);
 
 #endif /* userprog/process.h */

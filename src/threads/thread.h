@@ -1,16 +1,11 @@
 #ifndef THREADS_THREAD_H
 #define THREADS_THREAD_H
 
-#ifndef USERPROG
-#define USERPROG
-#endif
-
 #include <debug.h>
 #include <list.h>
 #include <stdint.h>
 #include "threads/synch.h"
 #include "threads/fixed-point.h"
-#include "userprog/shared-data.h"
 
 /* States in a thread's life cycle. */
 enum thread_status {
@@ -101,7 +96,7 @@ struct thread {
 #ifdef USERPROG
   /* Owned by process.c. */
   struct process* pcb; /* Process control block if this thread is a userprog */
-  shared_data_t* exit_status;
+  struct synched_status* exit_status;
 #endif
 
   /* Owned by thread.c. */
