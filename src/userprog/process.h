@@ -17,7 +17,7 @@ typedef tid_t pid_t;
 typedef void (*pthread_fun)(void*);
 typedef void (*stub_fun)(pthread_fun, void*);
 
-typedef struct synched_status {
+typedef struct shared_data {
    int id;
    struct semaphore sema;
    int data;
@@ -53,8 +53,8 @@ tid_t pthread_join(tid_t);
 void pthread_exit(void);
 void pthread_exit_main(void);
 
-// void synched_status_init(synched_status_t* synched_status);
-int read_shared_data(shared_data_t* synched_status);
-void write_shared_data(shared_data_t* synched_status, int status);
+// void synched_status_init(synched_status_t* shared_data);
+int read_shared_data(shared_data_t* shared_data);
+void write_shared_data(shared_data_t* shared_data, int status);
 
 #endif /* userprog/process.h */

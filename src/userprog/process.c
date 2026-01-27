@@ -28,7 +28,8 @@ typedef struct {
 
 typedef struct {
   argv_t* argv_;
-  shared_data_t *synched_status;
+  shared_data_t *load_status;
+  shared_data_t *exit_status;
 } process_aux_t;
 
 static thread_func start_process NO_RETURN;
@@ -53,29 +54,31 @@ static void free_process_aux_t(process_aux_t* process_aux) {
   free(process_aux);
 }
 
-static void process_aux_init(process_aux_t** process_aux) {
-  ASSERT(process_aux);
-  *process_aux = (process_aux_t*) malloc (sizeof(process_aux_t));
-  if (*process_aux == NULL) return;
+static void process_aux_init(process_aux_t** process_aux_) {
+  ASSERT(process_aux_);
+  *process_aux_ = (process_aux_t*) malloc (sizeof(process_aux_t));
+  if (*process_aux_ == NULL) return;
+  process_aux_t* process_aux = *process_aux_;
+  process_aux->argv_ = process_aux->exit_status = process_aux->load_status = NULL;
 }
 
-static void synched_status_init(shared_data_t** synched_status) {
-  ASSERT(synched_status != NULL);
-  *synched_status = (shared_data_t*) malloc (sizeof(shared_data_t));
-  if (*synched_status == NULL) return;
-  (*synched_status)->id = 0;
-  sema_init(&((*synched_status)->sema), 0);
-  (*synched_status)->data = 0;
+static void shared_data_init(shared_data_t** shared_data) {
+  ASSERT(shared_data != NULL);
+  *shared_data = (shared_data_t*) malloc (sizeof(shared_data_t));
+  if (*shared_data == NULL) return;
+  (*shared_data)->id = 0;
+  sema_init(&((*shared_data)->sema), 0);
+  (*shared_data)->data = 0;
 }
 
-int read_shared_data(shared_data_t* synched_status) {
-  sema_down(&(synched_status->sema));
-  return synched_status->data;
+int read_shared_data(shared_data_t* shared_data) {
+  sema_down(&(shared_data->sema));
+  return shared_data->data;
 }
 
-void write_shared_data(shared_data_t* synched_status, int status) {
-  synched_status->data = status;
-  sema_up(&synched_status->sema);
+void write_shared_data(shared_data_t* shared_data, int status) {
+  shared_data->data = status;
+  sema_up(&shared_data->sema);
 }
 
 /* Initializes user programs in the system by ensuring the main
@@ -118,14 +121,23 @@ pid_t process_execute(const char* command_line) {
   if (argv == NULL)
     return TID_ERROR;
   process_aux->argv_ = argv;
-  
-  shared_data_t* synched_status;
-  synched_status_init(&synched_status);
-  if (synched_status == NULL) {
-    free_argv_t(argv);
+
+  shared_data_t* load_status;
+  shared_data_init(&load_status);
+  if (load_status == NULL) {
+    free_process_aux_t(process_aux);
     return TID_ERROR;
   }
-  process_aux->synched_status = synched_status;
+  process_aux->load_status = load_status;
+
+  shared_data_t* exit_status;
+  shared_data_init(&exit_status);
+  if (exit_status == NULL) {
+    free(process_aux->load_status);
+    free_process_aux_t(process_aux);
+    return TID_ERROR;
+  }
+  process_aux->exit_status = exit_status;
 
   /* Create a new thread to execute FILE_NAME. */
   tid = thread_create(argv->argv[0], PRI_DEFAULT, start_process, process_aux);
@@ -133,12 +145,13 @@ pid_t process_execute(const char* command_line) {
   if (tid == TID_ERROR) {
     free(process_aux);
   } else {
-    if (read_shared_data(synched_status)) {
-      synched_status->id = tid;
-      list_push_back(&(thread_current()->pcb->child_status_list), &(synched_status->elem));
+    if (read_shared_data(load_status)) {
+      exit_status->id = tid;
+      list_push_back(&(thread_current()->pcb->child_status_list), &(exit_status->elem));
+      free_process_aux_t(process_aux);
     } else {
       tid = TID_ERROR;
-      free(synched_status);  
+      free(process_aux->load_status);  
     }
   }
 
@@ -152,7 +165,8 @@ static void start_process(void* process_aux_) {
 
   process_aux_t* process_aux = (process_aux_t*) process_aux_;
   argv_t *argv = process_aux->argv_;
-  shared_data_t* synched_status = process_aux->synched_status;
+  shared_data_t* load_status = process_aux->load_status;
+  shared_data_t* exit_status = process_aux->exit_status;
   char* file_name = argv->argv[0];
   struct thread* t = thread_current();
   struct intr_frame if_;
@@ -200,9 +214,8 @@ static void start_process(void* process_aux_) {
     free(pcb_to_free);
   }
 
-  write_shared_data(synched_status, (int) success);
-  free_process_aux_t(process_aux);
-  t->exit_status = synched_status;
+  write_shared_data(load_status, (int) success);
+  t->exit_status = exit_status;
 
   if (!success) {
     thread_exit();
@@ -307,17 +320,17 @@ static argv_t* split_command_line(const char* command_line) {
 
 /* Remove and returns the synched_status_t with given pid. */
 static shared_data_t* remove_child_status(pid_t pid) {
-  struct list child_status_list = thread_current()->pcb->child_status_list;
+  struct list *child_status_list = &thread_current()->pcb->child_status_list;
   struct list_elem *e;
-  shared_data_t* synched_status = NULL;
-  for (e = list_head(&child_status_list); e != list_tail(&child_status_list); e = list_next(e)) {
-    synched_status = list_entry(e, shared_data_t, elem);
-    if (synched_status->id == pid) {
+  shared_data_t* child_status = NULL;
+  for (e = list_begin(child_status_list); e != list_end(child_status_list); e = list_next(e)) {
+    child_status = list_entry(e, shared_data_t, elem);
+    if (child_status->id == pid) {
       list_remove(e);
       break;
     }
   }
-  return synched_status;
+  return child_status;
 }
 
 /* Waits for process with PID child_pid to die and returns its exit status.
