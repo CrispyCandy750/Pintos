@@ -28,7 +28,7 @@ typedef struct {
 
 typedef struct {
   argv_t* argv_;
-  synched_status_t *synched_status;
+  shared_data_t *synched_status;
 } process_aux_t;
 
 static thread_func start_process NO_RETURN;
@@ -59,22 +59,22 @@ static void process_aux_init(process_aux_t** process_aux) {
   if (*process_aux == NULL) return;
 }
 
-static void synched_status_init(synched_status_t** synched_status) {
+static void synched_status_init(shared_data_t** synched_status) {
   ASSERT(synched_status != NULL);
-  *synched_status = (synched_status_t*) malloc (sizeof(synched_status_t));
+  *synched_status = (shared_data_t*) malloc (sizeof(shared_data_t));
   if (*synched_status == NULL) return;
-  (*synched_status)->child_pid = 0;
+  (*synched_status)->id = 0;
   sema_init(&((*synched_status)->sema), 0);
-  (*synched_status)->status = 0;
+  (*synched_status)->data = 0;
 }
 
-int get_status(synched_status_t* synched_status) {
+int read_shared_data(shared_data_t* synched_status) {
   sema_down(&(synched_status->sema));
-  return synched_status->status;
+  return synched_status->data;
 }
 
-void put_status(synched_status_t* synched_status, int status) {
-  synched_status->status = status;
+void write_shared_data(shared_data_t* synched_status, int status) {
+  synched_status->data = status;
   sema_up(&synched_status->sema);
 }
 
@@ -119,7 +119,7 @@ pid_t process_execute(const char* command_line) {
     return TID_ERROR;
   process_aux->argv_ = argv;
   
-  synched_status_t* synched_status;
+  shared_data_t* synched_status;
   synched_status_init(&synched_status);
   if (synched_status == NULL) {
     free_argv_t(argv);
@@ -133,8 +133,8 @@ pid_t process_execute(const char* command_line) {
   if (tid == TID_ERROR) {
     free(process_aux);
   } else {
-    if (get_status(synched_status)) {
-      synched_status->child_pid = tid;
+    if (read_shared_data(synched_status)) {
+      synched_status->id = tid;
       list_push_back(&(thread_current()->pcb->child_status_list), &(synched_status->elem));
     } else {
       tid = TID_ERROR;
@@ -152,7 +152,7 @@ static void start_process(void* process_aux_) {
 
   process_aux_t* process_aux = (process_aux_t*) process_aux_;
   argv_t *argv = process_aux->argv_;
-  synched_status_t* synched_status = process_aux->synched_status;
+  shared_data_t* synched_status = process_aux->synched_status;
   char* file_name = argv->argv[0];
   struct thread* t = thread_current();
   struct intr_frame if_;
@@ -200,7 +200,7 @@ static void start_process(void* process_aux_) {
     free(pcb_to_free);
   }
 
-  put_status(synched_status, (int) success);
+  write_shared_data(synched_status, (int) success);
   free_process_aux_t(process_aux);
   t->exit_status = synched_status;
 
@@ -306,13 +306,13 @@ static argv_t* split_command_line(const char* command_line) {
 }
 
 /* Remove and returns the synched_status_t with given pid. */
-static synched_status_t* remove_child_status(pid_t pid) {
+static shared_data_t* remove_child_status(pid_t pid) {
   struct list child_status_list = thread_current()->pcb->child_status_list;
   struct list_elem *e;
-  synched_status_t* synched_status = NULL;
+  shared_data_t* synched_status = NULL;
   for (e = list_head(&child_status_list); e != list_tail(&child_status_list); e = list_next(e)) {
-    synched_status = list_entry(e, synched_status_t, elem);
-    if (synched_status->child_pid == pid) {
+    synched_status = list_entry(e, shared_data_t, elem);
+    if (synched_status->id == pid) {
       list_remove(e);
       break;
     }
@@ -334,10 +334,10 @@ static synched_status_t* remove_child_status(pid_t pid) {
  * TODO: 2. 否则的话就根据返回status
  */
 int process_wait(pid_t child_pid UNUSED) {
-  synched_status_t* child_exit_status = remove_child_status(child_pid);
+  shared_data_t* child_exit_status = remove_child_status(child_pid);
   if (child_exit_status == NULL)
     return -1;
-  return get_status(child_exit_status);
+  return read_shared_data(child_exit_status);
 }
 
 /* Free the current process's resources. */
@@ -381,7 +381,7 @@ void process_exit(void) {
 /* Set the exit status of current process and print the exit code. */
 void handle_exit_code(int exit_code) {
   struct thread* t = thread_current();
-  put_status(t->exit_status, exit_code);
+  write_shared_data(t->exit_status, exit_code);
   printf("%s: exit(%d)\n", t->pcb->process_name, exit_code);
 }
 

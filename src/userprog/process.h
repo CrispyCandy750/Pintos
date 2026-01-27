@@ -18,11 +18,11 @@ typedef void (*pthread_fun)(void*);
 typedef void (*stub_fun)(pthread_fun, void*);
 
 typedef struct synched_status {
-   pid_t child_pid;
+   int id;
    struct semaphore sema;
-   int status;
+   int data;
    struct list_elem elem;
-} synched_status_t;
+} shared_data_t;
 
 /* The process control block for a given process. Since
    there can be multiple threads per process, we need a separate
@@ -54,7 +54,7 @@ void pthread_exit(void);
 void pthread_exit_main(void);
 
 // void synched_status_init(synched_status_t* synched_status);
-int get_status(synched_status_t* synched_status);
-void put_status(synched_status_t* synched_status, int status);
+int read_shared_data(shared_data_t* synched_status);
+void write_shared_data(shared_data_t* synched_status, int status);
 
 #endif /* userprog/process.h */
