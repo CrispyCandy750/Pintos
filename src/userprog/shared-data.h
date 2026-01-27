@@ -3,7 +3,7 @@
 
 #include "threads/synch.h"
 
-typedef struct {
+typedef struct shared_data {
    int id;
    struct semaphore sema;
    int data;

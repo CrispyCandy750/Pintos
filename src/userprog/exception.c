@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include "userprog/gdt.h"
 #include "userprog/process.h"
+#include "userprog/shared-data.h"
 #include "threads/interrupt.h"
 #include "threads/thread.h"
 

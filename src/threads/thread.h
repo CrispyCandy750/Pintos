@@ -1,3 +1,8 @@
+#ifndef USERPROG
+#define USERPROG
+#endif
+
+
 #ifndef THREADS_THREAD_H
 #define THREADS_THREAD_H
 
@@ -96,7 +101,7 @@ struct thread {
 #ifdef USERPROG
   /* Owned by process.c. */
   struct process* pcb; /* Process control block if this thread is a userprog */
-  struct synched_status* exit_status;
+  struct shared_data* exit_status;
 #endif
 
   /* Owned by thread.c. */

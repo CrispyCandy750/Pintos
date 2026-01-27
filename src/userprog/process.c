@@ -9,6 +9,7 @@
 #include "userprog/gdt.h"
 #include "userprog/pagedir.h"
 #include "userprog/tss.h"
+#include "userprog/shared-data.h"
 #include "filesys/directory.h"
 #include "filesys/file.h"
 #include "filesys/filesys.h"
@@ -59,26 +60,8 @@ static void process_aux_init(process_aux_t** process_aux_) {
   *process_aux_ = (process_aux_t*) malloc (sizeof(process_aux_t));
   if (*process_aux_ == NULL) return;
   process_aux_t* process_aux = *process_aux_;
-  process_aux->argv_ = process_aux->exit_status = process_aux->load_status = NULL;
-}
-
-static void shared_data_init(shared_data_t** shared_data) {
-  ASSERT(shared_data != NULL);
-  *shared_data = (shared_data_t*) malloc (sizeof(shared_data_t));
-  if (*shared_data == NULL) return;
-  (*shared_data)->id = 0;
-  sema_init(&((*shared_data)->sema), 0);
-  (*shared_data)->data = 0;
-}
-
-int read_shared_data(shared_data_t* shared_data) {
-  sema_down(&(shared_data->sema));
-  return shared_data->data;
-}
-
-void write_shared_data(shared_data_t* shared_data, int status) {
-  shared_data->data = status;
-  sema_up(&shared_data->sema);
+  process_aux->argv_ = NULL;
+  process_aux->exit_status = process_aux->load_status = NULL;
 }
 
 /* Initializes user programs in the system by ensuring the main
@@ -168,6 +151,7 @@ static void start_process(void* process_aux_) {
   shared_data_t* load_status = process_aux->load_status;
   shared_data_t* exit_status = process_aux->exit_status;
   char* file_name = argv->argv[0];
+
   struct thread* t = thread_current();
   struct intr_frame if_;
   bool success, pcb_success;
@@ -342,10 +326,6 @@ static shared_data_t* remove_child_status(pid_t pid) {
 
    This function will be implemented in problem 2-2.  For now, it
    does nothing. */
-/**
- * TODO: 1. 首先根据pid来获取对应的synched_status，并且直接删除，如果为空的话，那么就直接返回NULL
- * TODO: 2. 否则的话就根据返回status
- */
 int process_wait(pid_t child_pid UNUSED) {
   shared_data_t* child_exit_status = remove_child_status(child_pid);
   if (child_exit_status == NULL)

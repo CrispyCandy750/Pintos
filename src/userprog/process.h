@@ -17,13 +17,6 @@ typedef tid_t pid_t;
 typedef void (*pthread_fun)(void*);
 typedef void (*stub_fun)(pthread_fun, void*);
 
-typedef struct shared_data {
-   int id;
-   struct semaphore sema;
-   int data;
-   struct list_elem elem;
-} shared_data_t;
-
 /* The process control block for a given process. Since
    there can be multiple threads per process, we need a separate
    PCB from the TCB. All TCBs in a process will have a pointer
@@ -52,9 +45,5 @@ tid_t pthread_execute(stub_fun, pthread_fun, void*);
 tid_t pthread_join(tid_t);
 void pthread_exit(void);
 void pthread_exit_main(void);
-
-// void synched_status_init(synched_status_t* shared_data);
-int read_shared_data(shared_data_t* shared_data);
-void write_shared_data(shared_data_t* shared_data, int status);
 
 #endif /* userprog/process.h */
