@@ -14,7 +14,7 @@ static void syscall_handler(struct intr_frame*);
 
 static void syscall_exec_handler(uint32_t* args, uint32_t* eax);
 
-static bool copy_from_user_space(uint8_t* dest, uint8_t* src, uint8_t end_byte, size_t max_size);
+static bool copy_from_user_space(uint8_t* dest, uint8_t* src, size_t max_size);
 
 static uint32_t get_user_uint32(const uint32_t* addr);
 
@@ -106,7 +106,7 @@ static uint32_t get_user_uint32(const uint32_t* addr) {
 }
 
 /* Copy the char from the user space. */
-static bool copy_from_user_space(uint8_t* dest, uint8_t* src, uint8_t end_byte, size_t max_size) {
+static bool copy_from_user_space(uint8_t* dest, uint8_t* src, size_t max_size) {
   if (dest == NULL || src == NULL)
     return false;
   uint8_t* s = src, *d = dest;
@@ -116,7 +116,7 @@ static bool copy_from_user_space(uint8_t* dest, uint8_t* src, uint8_t end_byte, 
     user_byte = get_user_byte(s++);
     if (user_byte == -1) return false;
     *(d++) = (char) user_byte;
-  } while ((uint8_t) user_byte != end_byte && (++i) < max_size);
+  } while ((uint8_t) user_byte != '\0' && (++i) < max_size);
   return true;
 }
 
@@ -131,7 +131,7 @@ static void syscall_exec_handler(uint32_t* args, uint32_t* eax) {
   }
 
   if (success) {
-    success = copy_from_user_space((uint8_t*)cmd_line, cmd_line_, '\0', PGSIZE);
+    success = copy_from_user_space((uint8_t*)cmd_line, cmd_line_, PGSIZE);
   }
 
   if (!success) {

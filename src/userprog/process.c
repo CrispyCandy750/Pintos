@@ -87,6 +87,32 @@ void userprog_init(void) {
   list_init(&(t->pcb->child_status_list));
 }
 
+void process_init(struct process** pcb_) {
+  ASSERT(pcb_);
+  *pcb_ = (struct process*) malloc (sizeof(struct process));
+  if (*pcb_ == NULL) return;
+
+  struct process* pcb = *pcb_;
+  pcb->pagedir = NULL;
+  list_init(&pcb->child_status_list);
+}
+
+static void free_all_child_status(struct list *child_status_list) {
+  struct list_elem *e;
+  shared_data_t* child_status = NULL;
+  for (e = list_begin(child_status_list); e != list_end(child_status_list); e = list_next(e)) {
+    try_to_free_shared_data(child_status);
+    child_status = list_entry(e, shared_data_t, elem);
+  }
+  try_to_free_shared_data(child_status);
+}
+
+void free_process(struct process* pcb) {
+  ASSERT(pcb);
+  free_all_child_status(&pcb->child_status_list);
+  free(pcb);
+}
+
 /* Starts a new thread running a user program loaded from
    FILENAME.  The new thread may be scheduled (and may even exit)
    before process_execute() returns.  Returns the new process's
@@ -157,7 +183,9 @@ static void start_process(void* process_aux_) {
   bool success, pcb_success;
 
   /* Allocate process control block */
-  struct process* new_pcb = malloc(sizeof(struct process));
+  // struct process* new_pcb = malloc(sizeof(struct process));
+  struct process* new_pcb;
+  process_init(&new_pcb);
   success = pcb_success = new_pcb != NULL;
 
   /* Initialize process control block */
@@ -170,9 +198,6 @@ static void start_process(void* process_aux_) {
     // Continue initializing the PCB as normal
     t->pcb->main_thread = t;
     strlcpy(t->pcb->process_name, t->name, sizeof t->name);
-
-    // initialize the child_status_list
-    list_init(&(t->pcb->child_status_list));
   }
 
   /* Initialize interrupt frame and load executable. */
@@ -195,7 +220,7 @@ static void start_process(void* process_aux_) {
     // can try to activate the pagedir, but it is now freed memory
     struct process* pcb_to_free = t->pcb;
     t->pcb = NULL;
-    free(pcb_to_free);
+    free_process(pcb_to_free);
   }
 
   write_shared_data(load_status, (int) success);
@@ -366,7 +391,8 @@ void process_exit(void) {
      can try to activate the pagedir, but it is now freed memory */
   struct process* pcb_to_free = cur->pcb;
   cur->pcb = NULL;
-  free(pcb_to_free);
+  free_process(pcb_to_free);
+  // free(pcb_to_free);
 
   thread_exit();
 }
