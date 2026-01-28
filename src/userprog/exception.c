@@ -79,7 +79,7 @@ static void kill(struct intr_frame* f) {
       printf("%s: dying due to interrupt %#04x (%s).\n", thread_name(), f->vec_no,
              intr_name(f->vec_no));
       intr_dump_frame(f);
-      write_shared_data(thread_current()->exit_status, -1);
+      write_shared_data(thread_current()->exit_status, (void*) -1);
       process_exit();
       NOT_REACHED();
 

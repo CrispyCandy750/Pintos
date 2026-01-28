@@ -11,19 +11,19 @@ void shared_data_init(shared_data_t** shared_data_) {
     shared_data_t *shared_data = *shared_data_;
     shared_data->id = 0;
     sema_init(&(shared_data->sema), 0);
-    shared_data->data = 0;
+    shared_data->data = NULL;
     shared_data->ref_cnt = 2; // 2 processes use it to share data, i.e. status/
     lock_init(&shared_data->lock);
 }
 
-int read_shared_data(shared_data_t* shared_data) {
+void* read_shared_data(shared_data_t* shared_data) {
     sema_down(&shared_data->sema);
-    int data = shared_data->data;
+    void* data = shared_data->data;
     try_to_free_shared_data(shared_data);
     return data;
 }
 
-void write_shared_data(shared_data_t* shared_data, int data) {
+void write_shared_data(shared_data_t* shared_data, void* data) {
     shared_data->data = data;
     sema_up(&shared_data->sema);
     try_to_free_shared_data(shared_data);

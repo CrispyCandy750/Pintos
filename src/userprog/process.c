@@ -154,7 +154,7 @@ pid_t process_execute(const char* command_line) {
   if (tid == TID_ERROR) {
     free(process_aux);
   } else {
-    if (read_shared_data(load_status)) {
+    if (((bool) read_shared_data(load_status)) == true) {
       exit_status->id = tid;
       list_push_back(&(thread_current()->pcb->child_status_list), &(exit_status->elem));
       free_process_aux_t(process_aux);
@@ -223,7 +223,7 @@ static void start_process(void* process_aux_) {
     free_process(pcb_to_free);
   }
 
-  write_shared_data(load_status, (int) success);
+  write_shared_data(load_status, (void*) success);
   t->exit_status = exit_status;
 
   if (!success) {
@@ -355,7 +355,7 @@ int process_wait(pid_t child_pid UNUSED) {
   shared_data_t* child_exit_status = remove_child_status(child_pid);
   if (child_exit_status == NULL)
     return -1;
-  return read_shared_data(child_exit_status);
+  return (int) read_shared_data(child_exit_status);
 }
 
 /* Free the current process's resources. */
@@ -400,7 +400,7 @@ void process_exit(void) {
 /* Set the exit status of current process and print the exit code. */
 void handle_exit_code(int exit_code) {
   struct thread* t = thread_current();
-  write_shared_data(t->exit_status, exit_code);
+  write_shared_data(t->exit_status, (void*) exit_code);
   printf("%s: exit(%d)\n", t->pcb->process_name, exit_code);
 }
 
