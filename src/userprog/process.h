@@ -30,7 +30,8 @@ struct process {
   struct list child_status_list;  /* The exit status of child processes. */
 };
 
-void process_init(struct process** pcb);
+// void process_init(struct process** pcb);
+void process_init(struct process* pcb);
 void free_process(struct process* pcb);
 
 void userprog_init(void);

@@ -83,16 +83,11 @@ void userprog_init(void) {
   /* Kill the kernel if we did not succeed */
   ASSERT(success);
 
-  // initialize the child_status_list
-  list_init(&(t->pcb->child_status_list));
+  process_init(t->pcb);
 }
 
-void process_init(struct process** pcb_) {
-  ASSERT(pcb_);
-  *pcb_ = (struct process*) malloc (sizeof(struct process));
-  if (*pcb_ == NULL) return;
-
-  struct process* pcb = *pcb_;
+void process_init(struct process* pcb) {
+  ASSERT(pcb);
   pcb->pagedir = NULL;
   list_init(&pcb->child_status_list);
 }
@@ -108,7 +103,7 @@ static void free_all_child_status(struct list *child_status_list) {
 }
 
 void free_process(struct process* pcb) {
-  ASSERT(pcb);
+  if (pcb == NULL) return;
   free_all_child_status(&pcb->child_status_list);
   free(pcb);
 }
@@ -151,19 +146,17 @@ pid_t process_execute(const char* command_line) {
   /* Create a new thread to execute FILE_NAME. */
   tid = thread_create(argv->argv[0], PRI_DEFAULT, start_process, process_aux);
 
-  if (tid == TID_ERROR) {
-    free(process_aux);
-  } else {
+  if (tid != TID_ERROR) {
     if (((bool) read_shared_data(load_status)) == true) {
       exit_status->id = tid;
       list_push_back(&(thread_current()->pcb->child_status_list), &(exit_status->elem));
-      free_process_aux_t(process_aux);
     } else {
-      tid = TID_ERROR;
-      free(process_aux->load_status);  
+      tid = TID_ERROR; 
+      free(exit_status);
     }
   }
 
+  free_process_aux_t(process_aux);
   return tid;
 }
 
@@ -183,16 +176,14 @@ static void start_process(void* process_aux_) {
   bool success, pcb_success;
 
   /* Allocate process control block */
-  // struct process* new_pcb = malloc(sizeof(struct process));
-  struct process* new_pcb;
-  process_init(&new_pcb);
+  struct process* new_pcb = malloc(sizeof(struct process));
   success = pcb_success = new_pcb != NULL;
 
   /* Initialize process control block */
   if (success) {
     // Ensure that timer_interrupt() -> schedule() -> process_activate()
     // does not try to activate our uninitialized pagedir
-    new_pcb->pagedir = NULL;
+    process_init(new_pcb);
     t->pcb = new_pcb;
 
     // Continue initializing the PCB as normal
