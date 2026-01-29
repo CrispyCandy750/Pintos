@@ -50,15 +50,45 @@ static void free_argv_t(argv_t* argv) {
 
 /* Free the memory of process_exec_aux */
 static void free_process_exec_aux_t(process_exec_aux_t* process_exec_aux) {
-  ASSERT(process_exec_aux);
+  if (process_exec_aux == NULL) return;
   free_argv_t(process_exec_aux->argv_);
   free(process_exec_aux);
 }
 
-static void process_exec_aux_init(process_exec_aux_t* process_exec_aux) {
-  ASSERT(process_exec_aux);
-  process_exec_aux->argv_ = NULL;
-  process_exec_aux->exit_status = process_exec_aux->load_status = NULL;
+static bool process_exec_aux_init(process_exec_aux_t* process_exec_aux, argv_t* argv) {
+  if (process_exec_aux == NULL) return false;
+  process_exec_aux->argv_ = argv;
+  
+  shared_data_t* load_status = (shared_data_t*) malloc (sizeof (shared_data_t));
+  if (load_status == NULL) return false;
+  shared_data_init(load_status);
+  process_exec_aux->load_status = load_status;
+
+  shared_data_t* exit_status = (shared_data_t*) malloc (sizeof (shared_data_t));
+  if (exit_status == NULL) {
+    free(load_status);
+    return false;
+  }
+  shared_data_init(exit_status);
+  process_exec_aux->exit_status = exit_status;
+
+  return true;
+}
+
+static tid_t handle_process_create_result(tid_t tid, shared_data_t *create_status, shared_data_t* exit_status) {
+
+  if (tid == TID_ERROR)
+    return TID_ERROR;
+  
+  if (((bool) read_shared_data(create_status)) == true) {
+    exit_status->id = tid;
+    list_push_back(&(thread_current()->pcb->child_status_list), &(exit_status->elem));
+  } else {
+    free(exit_status);
+    tid = TID_ERROR;
+  }
+
+  return tid;
 }
 
 /* Initializes user programs in the system by ensuring the main
@@ -110,48 +140,26 @@ void free_process(struct process* pcb) {
    before process_execute() returns.  Returns the new process's
    process id, or TID_ERROR if the thread cannot be created. */
 pid_t process_execute(const char* command_line) {
-  
-  argv_t *argv;
+
   tid_t tid;
+
+  /* Prepare the execute aux for new process. */
+  // Split the argv from the initial command line.
+  argv_t *argv = split_command_line(command_line);
+  if (argv == NULL) return TID_ERROR;
+
   process_exec_aux_t* process_exec_aux = (process_exec_aux_t*) malloc (sizeof(process_exec_aux_t));
   if (process_exec_aux == NULL) return TID_ERROR;
-  process_exec_aux_init(process_exec_aux);
-
-  // Split the argv from the initial command line.
-  argv = split_command_line(command_line);
-  if (argv == NULL)
-    return TID_ERROR;
-  process_exec_aux->argv_ = argv;
-
-  shared_data_t* load_status;
-  shared_data_init(&load_status);
-  if (load_status == NULL) {
+  if (!process_exec_aux_init(process_exec_aux, argv)) {
+    free_argv_t(argv);
     free_process_exec_aux_t(process_exec_aux);
     return TID_ERROR;
   }
-  process_exec_aux->load_status = load_status;
-
-  shared_data_t* exit_status;
-  shared_data_init(&exit_status);
-  if (exit_status == NULL) {
-    free(process_exec_aux->load_status);
-    free_process_exec_aux_t(process_exec_aux);
-    return TID_ERROR;
-  }
-  process_exec_aux->exit_status = exit_status;
 
   /* Create a new thread to execute FILE_NAME. */
   tid = thread_create(argv->argv[0], PRI_DEFAULT, start_process, process_exec_aux);
-
-  if (tid != TID_ERROR) {
-    if (((bool) read_shared_data(load_status)) == true) {
-      exit_status->id = tid;
-      list_push_back(&(thread_current()->pcb->child_status_list), &(exit_status->elem));
-    } else {
-      tid = TID_ERROR; 
-      free(exit_status);
-    }
-  }
+  /* Handle the result of loading the new process. */
+  tid = handle_process_create_result(tid, process_exec_aux->load_status, process_exec_aux->exit_status);
 
   free_process_exec_aux_t(process_exec_aux);
   return tid;
@@ -159,7 +167,7 @@ pid_t process_execute(const char* command_line) {
 
 /* A thread function that loads a user process and starts it
    running. */
-static void start_process(void* process_exec_aux_) {
+UNUSED static void start_process(void* process_exec_aux_) {
   ASSERT(process_exec_aux_ != NULL);
 
   process_exec_aux_t* process_exec_aux = (process_exec_aux_t*) process_exec_aux_;
@@ -414,51 +422,40 @@ typedef struct {
   struct intr_frame* parent_frame;
 } process_fork_aux_t;
 
-bool process_fork_aux_init(process_fork_aux_t* process_fork_aux) {
+/* Initialize the process_fork_aux. */
+bool process_fork_aux_init(process_fork_aux_t* process_fork_aux, struct intr_frame* parent_frame) {
   if (process_fork_aux == NULL) return false;
-  shared_data_init(&process_fork_aux->fork_status);
-  return false;
+
+  process_fork_aux->parent_frame = parent_frame;
+  
+  shared_data_t* fork_status = (shared_data_t*) malloc (sizeof (shared_data_t));
+  if (fork_status == NULL) return false;
+  shared_data_init(fork_status);
+  process_fork_aux->fork_status = fork_status;
+
+  shared_data_t* exit_status = (shared_data_t*) malloc (sizeof (shared_data_t));
+  if (exit_status == NULL) {
+    free(fork_status);
+    return false;
+  }
+  shared_data_init(exit_status);
+  process_fork_aux->exit_status = exit_status;
+
+  return true;
 }
 
-pid_t process_fork(struct intr_frame* parent_frame) {
 
-  tid_t tid;
-  process_fork_aux_t* process_fork_aux = (process_fork_aux_t*) malloc (sizeof(process_fork_aux_t));
-  if (process_fork_aux == NULL) return TID_ERROR;
-  process_exec_aux_init(process_fork_aux);
+/* Creates a copy of the calling process, including its file descriptors and address space.
+   The new thread may be scheduled (and may even exit) before process_execute() returns.
+   @return the new process's process id, or TID_ERROR if the thread cannot be created. */
+pid_t process_fork(struct intr_frame* parent_frame UNUSED) {
+  /**
+   * TODO: 1. 准备process_fork_aux，这个是为了后续的进程fork准备的
+   * TODO: 2. 创建新的进程，并且有新的函数，要调用这个fork
+   * TODO: 3. 处理创建进程后的结果
+   */
 
-  // shared_data_t* load_status;
-  // shared_data_init(&load_status);
-  // if (load_status == NULL) {
-  //   free_process_exec_aux_t(process_fork_aux);
-  //   return TID_ERROR;
-  // }
-  // process_fork_aux->load_status = load_status;
-
-  // shared_data_t* exit_status;
-  // shared_data_init(&exit_status);
-  // if (exit_status == NULL) {
-  //   free(process_fork_aux->load_status);
-  //   free_process_exec_aux_t(process_fork_aux);
-  //   return TID_ERROR;
-  // }
-  // process_fork_aux->exit_status = exit_status;
-
-  // /* Create a new thread to execute FILE_NAME. */
-  // tid = thread_create(argv->argv[0], PRI_DEFAULT, start_process, process_fork_aux);
-
-  // if (tid != TID_ERROR) {
-  //   if (((bool) read_shared_data(load_status)) == true) {
-  //     exit_status->id = tid;
-  //     list_push_back(&(thread_current()->pcb->child_status_list), &(exit_status->elem));
-  //   } else {
-  //     tid = TID_ERROR; 
-  //     free(exit_status);
-  //   }
-  // }
-
-  free_process_exec_aux_t(process_fork_aux);
-  return tid;
+  return 0;
 }
 
 /* We load ELF binaries.  The following definitions are taken
@@ -794,7 +791,7 @@ tid_t pthread_execute(stub_fun sf UNUSED, pthread_fun tf UNUSED, void* arg UNUSE
 
    This function will be implemented in Project 2: Multithreading and
    should be similar to start_process (). For now, it does nothing. */
-static void start_pthread(void* exec_ UNUSED) {}
+static void start_pthread(void* exec_ UNUSED) { }
 
 /* Waits for thread with TID to die, if that thread was spawned
    in the same process and has not been waited on yet. Returns TID on

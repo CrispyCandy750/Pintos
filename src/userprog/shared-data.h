@@ -14,7 +14,7 @@ typedef struct shared_data {
    struct lock lock;
 } shared_data_t;
 
-void shared_data_init(shared_data_t** shared_data);
+void shared_data_init(shared_data_t* shared_data);
 void* read_shared_data(shared_data_t* shared_data);
 void write_shared_data(shared_data_t* shared_data, void* data);
 void try_to_free_shared_data(shared_data_t* shared_data);

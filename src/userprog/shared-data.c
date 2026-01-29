@@ -3,12 +3,12 @@
 #include <stdlib.h>
 
 
-void shared_data_init(shared_data_t** shared_data_) {
-    ASSERT(shared_data_ != NULL);
-    *shared_data_ = (shared_data_t*) malloc (sizeof(shared_data_t));
-    if (*shared_data_ == NULL) return;
+void shared_data_init(shared_data_t* shared_data) {
+    // ASSERT(shared_data_ != NULL);
+    // *shared_data_ = (shared_data_t*) malloc (sizeof(shared_data_t));
+    // if (*shared_data_ == NULL) return;
     
-    shared_data_t *shared_data = *shared_data_;
+    // shared_data_t *shared_data = *shared_data_;
     shared_data->id = 0;
     sema_init(&(shared_data->sema), 0);
     shared_data->data = NULL;
