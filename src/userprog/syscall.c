@@ -13,7 +13,6 @@
 static void syscall_handler(struct intr_frame*);
 
 static void syscall_exec_handler(uint32_t* args, uint32_t* eax);
-static void syscall_fork_handler(struct intr_frame* f);
 
 static bool copy_from_user_space(uint8_t* dest, uint8_t* src, size_t max_size);
 
@@ -26,9 +25,6 @@ static void process_exit_(int exit_code) {
   process_exit();
 }
 
-/**
- * TODO: 这里整个interrupt frame的空间分配是没问题的，是int其设置的，最大的问题只有是args的问题
- */
 static void syscall_handler(struct intr_frame* f UNUSED) {
 
   uint32_t* args = ((uint32_t*)f->esp);
@@ -146,12 +142,4 @@ static void syscall_exec_handler(uint32_t* args, uint32_t* eax) {
   }
   *eax = process_execute(cmd_line); 
   palloc_free_page(cmd_line);
-}
-
-
-/**
- * TODO: 1. 这里只需要调用process_fork()即可，然后返回值就是fork的结果，也就是fork()的返回值，正确的话就是pid，错误的话就是-1
- */
-UNUSED static void syscall_fork_handler(struct intr_frame* f UNUSED) {
-  return;
 }

@@ -36,6 +36,7 @@ typedef struct {
 static thread_func start_process NO_RETURN;
 static thread_func start_pthread NO_RETURN;
 static bool load(const char* file_name, void (**eip)(void), void** esp);
+static bool copy_user_addr_space(uint32_t* parent_pd);
 static argv_t* split_command_line(const char* command_line);
 static bool pass_the_args_for_start(argv_t* argv_, void **esp);
 bool setup_thread(void (**eip)(void), void** esp);
@@ -144,13 +145,12 @@ pid_t process_execute(const char* command_line) {
   tid_t tid;
 
   /* Prepare the execute aux for new process. */
+
   // Split the argv from the initial command line.
   argv_t *argv = split_command_line(command_line);
   if (argv == NULL) return TID_ERROR;
-
   process_exec_aux_t* process_exec_aux = (process_exec_aux_t*) malloc (sizeof(process_exec_aux_t));
-  if (process_exec_aux == NULL) return TID_ERROR;
-  if (!process_exec_aux_init(process_exec_aux, argv)) {
+  if (process_exec_aux == NULL || !process_exec_aux_init(process_exec_aux, argv)) {
     free_argv_t(argv);
     free_process_exec_aux_t(process_exec_aux);
     return TID_ERROR;
@@ -165,8 +165,7 @@ pid_t process_execute(const char* command_line) {
   return tid;
 }
 
-/* A thread function that loads a user process and starts it
-   running. */
+/* A thread function that loads a user process and starts it running. */
 UNUSED static void start_process(void* process_exec_aux_) {
   ASSERT(process_exec_aux_ != NULL);
 
@@ -226,12 +225,8 @@ UNUSED static void start_process(void* process_exec_aux_) {
     thread_exit();
   }
 
-  /* Start the user process by simulating a return from an
-     interrupt, implemented by intr_exit (in
-     threads/intr-stubs.S).  Because intr_exit takes all of its
-     arguments on the stack in the form of a `struct intr_frame',
-     we just point the stack pointer (%esp) to our stack frame
-     and jump to it. */
+  /* Start the user process by simulating a return from an interrupt, implemented by intr_exit (in threads/intr-stubs.S).  
+     Because intr_exit takes all of its arguments on the stack in the form of a `struct intr_frame', we just point the stack pointer (%esp) to our stack frame and jump to it. */
   asm volatile("movl %0, %%esp; jmp intr_exit" : : "g"(&if_) : "memory");
   NOT_REACHED();
 }
@@ -420,13 +415,16 @@ typedef struct {
   shared_data_t* fork_status;
   shared_data_t* exit_status;
   struct intr_frame* parent_frame;
+  /* Page directory of parent process. */
+  uint32_t* parent_pd;
 } process_fork_aux_t;
 
 /* Initialize the process_fork_aux. */
-bool process_fork_aux_init(process_fork_aux_t* process_fork_aux, struct intr_frame* parent_frame) {
+static bool process_fork_aux_init(process_fork_aux_t* process_fork_aux, struct intr_frame* parent_frame, uint32_t* parent_pd) {
   if (process_fork_aux == NULL) return false;
 
   process_fork_aux->parent_frame = parent_frame;
+  process_fork_aux->parent_pd = parent_pd;
   
   shared_data_t* fork_status = (shared_data_t*) malloc (sizeof (shared_data_t));
   if (fork_status == NULL) return false;
@@ -444,18 +442,96 @@ bool process_fork_aux_init(process_fork_aux_t* process_fork_aux, struct intr_fra
   return true;
 }
 
+static void free_process_fork_aux(process_fork_aux_t* process_fork_aux) {
+  if (process_fork_aux == NULL) return;
+  free(process_fork_aux);
+}
+
+/* A thread function that copys the parent process and starts it running. */
+UNUSED static void copy_process(void* process_fork_aux_) {
+  ASSERT(process_fork_aux_ != NULL);
+
+  process_fork_aux_t* process_fork_aux = (process_fork_aux_t*) process_fork_aux_;
+  shared_data_t* fork_status = process_fork_aux->fork_status;
+  shared_data_t* exit_status = process_fork_aux->exit_status;
+  struct intr_frame* parent_frame = process_fork_aux->parent_frame;
+  uint32_t* parent_pd = process_fork_aux->parent_pd;
+
+  struct thread* t = thread_current();
+  struct intr_frame if_;
+  bool success, pcb_success;
+
+  /* Allocate process control block */
+  struct process* new_pcb = malloc(sizeof(struct process));
+  success = pcb_success = new_pcb != NULL;
+
+  /* Initialize process control block */
+  if (success) {
+    // Ensure that timer_interrupt() -> schedule() -> process_activate() does not try to activate our uninitialized pagedir
+    process_init(new_pcb);
+    t->pcb = new_pcb;
+
+    // Continue initializing the PCB as normal
+    t->pcb->main_thread = t;
+    strlcpy(t->pcb->process_name, t->name, sizeof t->name);
+  }
+
+  /* Copy the interrupt frame and copy address space. */
+  if (success) {
+    /* Copy over the context. */
+    memcpy(&if_, parent_frame, sizeof if_);
+    if_.eax = 0;  // fork() of child process returns 0;
+    success = copy_user_addr_space(parent_pd);
+  }
+
+  /* Handle failure with succesful PCB malloc. Must free the PCB */
+  if (!success && pcb_success) {
+    // Avoid race where PCB is freed before t->pcb is set to NULL
+    // If this happens, then an unfortuantely timed timer interrupt
+    // can try to activate the pagedir, but it is now freed memory
+    struct process* pcb_to_free = t->pcb;
+    t->pcb = NULL;
+    free_process(pcb_to_free);
+  }
+
+  write_shared_data(fork_status, (void*) success);
+  t->exit_status = exit_status;
+
+  if (!success) {
+    thread_exit();
+  }
+
+  /* Start the user process by simulating a return from an interrupt, implemented by intr_exit (in threads/intr-stubs.S).  
+     Because intr_exit takes all of its arguments on the stack in the form of a `struct intr_frame', we just point the stack pointer (%esp) to our stack frame and jump to it. */
+  asm volatile("movl %0, %%esp; jmp intr_exit" : : "g"(&if_) : "memory");
+  NOT_REACHED();
+}
 
 /* Creates a copy of the calling process, including its file descriptors and address space.
    The new thread may be scheduled (and may even exit) before process_execute() returns.
    @return the new process's process id, or TID_ERROR if the thread cannot be created. */
 pid_t process_fork(struct intr_frame* parent_frame UNUSED) {
-  /**
-   * TODO: 1. 准备process_fork_aux，这个是为了后续的进程fork准备的
-   * TODO: 2. 创建新的进程，并且有新的函数，要调用这个fork
-   * TODO: 3. 处理创建进程后的结果
-   */
 
-  return 0;
+  tid_t tid;
+  struct process* pbc = thread_current()->pcb;
+
+  /* Prepare the aux struct for copy process. */
+  process_fork_aux_t* process_fork_aux = (process_fork_aux_t*) malloc(sizeof(process_fork_aux_t));
+  if (process_fork_aux == NULL)
+    return TID_ERROR;
+  if (!process_fork_aux_init(process_fork_aux, parent_frame, pbc->pagedir)) {
+    free(process_fork_aux);
+    return TID_ERROR;
+  }
+
+  /* Create a new thread to execute FILE_NAME. */
+  tid = thread_create(pbc->process_name, PRI_DEFAULT, copy_process, process_fork_aux);
+
+  /* Handle the result of fork new process. */
+  tid = handle_process_create_result(tid, process_fork_aux->fork_status, process_fork_aux->exit_status);
+
+  free_process_fork_aux(process_fork_aux);
+  return tid;
 }
 
 /* We load ELF binaries.  The following definitions are taken
@@ -622,6 +698,26 @@ done:
   return success;
 }
 
+/* Copy the content of parent address space to child address space. */
+static bool copy_user_addr_space_helper(uint32_t* child_pd, uint32_t* parent_pd);
+
+/* Loads an ELF executable from FILE_NAME into the current thread.
+   Stores the executable's entry point into *EIP
+   and its initial stack pointer into *ESP.
+   Returns true if successful, false otherwise. */
+static bool copy_user_addr_space(uint32_t* parent_pd) {
+  struct thread* t = thread_current();
+
+  /* Allocate and activate page directory. */
+  t->pcb->pagedir = pagedir_create();
+  if (t->pcb->pagedir == NULL)
+    return false;
+  process_activate();
+
+  /* Copy over the address space of parent. */
+  return copy_user_addr_space_helper(t->pcb->pagedir, parent_pd);
+}
+
 /* load() helpers. */
 
 static bool install_page(void* upage, void* kpage, bool writable);
@@ -756,6 +852,26 @@ static bool install_page(void* upage, void* kpage, bool writable) {
      address, then map our page there. */
   return (pagedir_get_page(t->pcb->pagedir, upage) == NULL &&
           pagedir_set_page(t->pcb->pagedir, upage, kpage, writable));
+}
+
+/* Copy the content of parent address space to child address space. */
+static bool copy_user_addr_space_helper(uint32_t* child_pd, uint32_t* parent_pd) {
+  if (child_pd == NULL || parent_pd == NULL) return false;
+  uint8_t *upage;
+  uint8_t *child_kpage, *parent_kpage;
+
+  for (upage = 0x0; upage < (uint8_t*) PHYS_BASE; upage += PGSIZE) {
+    parent_kpage = pagedir_get_page(parent_pd, upage);
+    if (parent_kpage == NULL) continue;
+
+    child_kpage = palloc_get_page(PAL_ZERO);
+    if (child_kpage == NULL) return false;
+
+    memcpy(child_kpage, parent_kpage, PGSIZE);
+    install_page(upage, child_kpage, pagedir_is_writable(parent_pd, parent_kpage));
+  }
+
+  return true;
 }
 
 /* Returns true if t is the main thread of the process p */
