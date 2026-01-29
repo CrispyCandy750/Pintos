@@ -31,7 +31,7 @@ typedef struct {
   argv_t* argv_;
   shared_data_t *load_status;
   shared_data_t *exit_status;
-} process_aux_t;
+} process_exec_aux_t;
 
 static thread_func start_process NO_RETURN;
 static thread_func start_pthread NO_RETURN;
@@ -48,20 +48,17 @@ static void free_argv_t(argv_t* argv) {
   free(argv);
 }
 
-/* Free the memory of process_aux */
-static void free_process_aux_t(process_aux_t* process_aux) {
-  ASSERT(process_aux);
-  free_argv_t(process_aux->argv_);
-  free(process_aux);
+/* Free the memory of process_exec_aux */
+static void free_process_exec_aux_t(process_exec_aux_t* process_exec_aux) {
+  ASSERT(process_exec_aux);
+  free_argv_t(process_exec_aux->argv_);
+  free(process_exec_aux);
 }
 
-static void process_aux_init(process_aux_t** process_aux_) {
-  ASSERT(process_aux_);
-  *process_aux_ = (process_aux_t*) malloc (sizeof(process_aux_t));
-  if (*process_aux_ == NULL) return;
-  process_aux_t* process_aux = *process_aux_;
-  process_aux->argv_ = NULL;
-  process_aux->exit_status = process_aux->load_status = NULL;
+static void process_exec_aux_init(process_exec_aux_t* process_exec_aux) {
+  ASSERT(process_exec_aux);
+  process_exec_aux->argv_ = NULL;
+  process_exec_aux->exit_status = process_exec_aux->load_status = NULL;
 }
 
 /* Initializes user programs in the system by ensuring the main
@@ -116,35 +113,35 @@ pid_t process_execute(const char* command_line) {
   
   argv_t *argv;
   tid_t tid;
-  process_aux_t* process_aux;
-  process_aux_init(&process_aux);
-  if (process_aux == NULL) return TID_ERROR;
+  process_exec_aux_t* process_exec_aux = (process_exec_aux_t*) malloc (sizeof(process_exec_aux_t));
+  if (process_exec_aux == NULL) return TID_ERROR;
+  process_exec_aux_init(process_exec_aux);
 
   // Split the argv from the initial command line.
   argv = split_command_line(command_line);
   if (argv == NULL)
     return TID_ERROR;
-  process_aux->argv_ = argv;
+  process_exec_aux->argv_ = argv;
 
   shared_data_t* load_status;
   shared_data_init(&load_status);
   if (load_status == NULL) {
-    free_process_aux_t(process_aux);
+    free_process_exec_aux_t(process_exec_aux);
     return TID_ERROR;
   }
-  process_aux->load_status = load_status;
+  process_exec_aux->load_status = load_status;
 
   shared_data_t* exit_status;
   shared_data_init(&exit_status);
   if (exit_status == NULL) {
-    free(process_aux->load_status);
-    free_process_aux_t(process_aux);
+    free(process_exec_aux->load_status);
+    free_process_exec_aux_t(process_exec_aux);
     return TID_ERROR;
   }
-  process_aux->exit_status = exit_status;
+  process_exec_aux->exit_status = exit_status;
 
   /* Create a new thread to execute FILE_NAME. */
-  tid = thread_create(argv->argv[0], PRI_DEFAULT, start_process, process_aux);
+  tid = thread_create(argv->argv[0], PRI_DEFAULT, start_process, process_exec_aux);
 
   if (tid != TID_ERROR) {
     if (((bool) read_shared_data(load_status)) == true) {
@@ -156,19 +153,19 @@ pid_t process_execute(const char* command_line) {
     }
   }
 
-  free_process_aux_t(process_aux);
+  free_process_exec_aux_t(process_exec_aux);
   return tid;
 }
 
 /* A thread function that loads a user process and starts it
    running. */
-static void start_process(void* process_aux_) {
-  ASSERT(process_aux_ != NULL);
+static void start_process(void* process_exec_aux_) {
+  ASSERT(process_exec_aux_ != NULL);
 
-  process_aux_t* process_aux = (process_aux_t*) process_aux_;
-  argv_t *argv = process_aux->argv_;
-  shared_data_t* load_status = process_aux->load_status;
-  shared_data_t* exit_status = process_aux->exit_status;
+  process_exec_aux_t* process_exec_aux = (process_exec_aux_t*) process_exec_aux_;
+  argv_t *argv = process_exec_aux->argv_;
+  shared_data_t* load_status = process_exec_aux->load_status;
+  shared_data_t* exit_status = process_exec_aux->exit_status;
   char* file_name = argv->argv[0];
 
   struct thread* t = thread_current();
@@ -409,6 +406,59 @@ void process_activate(void) {
   /* Set thread's kernel stack for use in processing interrupts.
      This does nothing if this is not a user process. */
   tss_update();
+}
+
+typedef struct {
+  shared_data_t* fork_status;
+  shared_data_t* exit_status;
+  struct intr_frame* parent_frame;
+} process_fork_aux_t;
+
+bool process_fork_aux_init(process_fork_aux_t* process_fork_aux) {
+  if (process_fork_aux == NULL) return false;
+  shared_data_init(&process_fork_aux->fork_status);
+  return false;
+}
+
+pid_t process_fork(struct intr_frame* parent_frame) {
+
+  tid_t tid;
+  process_fork_aux_t* process_fork_aux = (process_fork_aux_t*) malloc (sizeof(process_fork_aux_t));
+  if (process_fork_aux == NULL) return TID_ERROR;
+  process_exec_aux_init(process_fork_aux);
+
+  // shared_data_t* load_status;
+  // shared_data_init(&load_status);
+  // if (load_status == NULL) {
+  //   free_process_exec_aux_t(process_fork_aux);
+  //   return TID_ERROR;
+  // }
+  // process_fork_aux->load_status = load_status;
+
+  // shared_data_t* exit_status;
+  // shared_data_init(&exit_status);
+  // if (exit_status == NULL) {
+  //   free(process_fork_aux->load_status);
+  //   free_process_exec_aux_t(process_fork_aux);
+  //   return TID_ERROR;
+  // }
+  // process_fork_aux->exit_status = exit_status;
+
+  // /* Create a new thread to execute FILE_NAME. */
+  // tid = thread_create(argv->argv[0], PRI_DEFAULT, start_process, process_fork_aux);
+
+  // if (tid != TID_ERROR) {
+  //   if (((bool) read_shared_data(load_status)) == true) {
+  //     exit_status->id = tid;
+  //     list_push_back(&(thread_current()->pcb->child_status_list), &(exit_status->elem));
+  //   } else {
+  //     tid = TID_ERROR; 
+  //     free(exit_status);
+  //   }
+  // }
+
+  free_process_exec_aux_t(process_fork_aux);
+  return tid;
 }
 
 /* We load ELF binaries.  The following definitions are taken
