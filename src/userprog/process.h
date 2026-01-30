@@ -42,7 +42,6 @@ pid_t process_fork(struct intr_frame* parent_frame);
 int process_wait(pid_t);
 void process_exit(void);
 void process_activate(void);
-void handle_exit_code(int exit_code);
 
 bool is_main_thread(struct thread*, struct process*);
 pid_t get_pid(struct process*);

@@ -388,13 +388,6 @@ void process_exit(void) {
   thread_exit();
 }
 
-/* Set the exit status of current process and print the exit code. */
-void handle_exit_code(int exit_code) {
-  struct thread* t = thread_current();
-  write_shared_data(t->exit_status, (void*) exit_code);
-  printf("%s: exit(%d)\n", t->pcb->process_name, exit_code);
-}
-
 /* Sets up the CPU for running user code in the current
    thread. This function is called on every context switch. */
 void process_activate(void) {
