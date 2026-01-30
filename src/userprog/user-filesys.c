@@ -1,0 +1,84 @@
+#include "userprog/user-filesys.h"
+#include "filesys/filesys.h"
+
+/**
+ * @brief Creates a new file called `file` initially `initial_size` bytes in size. 
+ * @returns true if successful, false otherwise. 
+ * @note Creating a new file does not open it: opening the new file is a separate operation which would require an `open` system call.
+ */
+bool user_filesys_create(const char *file, unsigned initial_size) {
+    return filesys_create(file, initial_size);
+}
+
+/**
+ * @brief Deletes the file named file.
+ * @returns true if successful, false otherwise. 
+ * @note A file may be removed regardless of whether it is open or closed, and removing an open file does not close it. 
+ * @details When a file is removed any process which has a file descriptor for that file may continue to use that descriptor. This means that they can read and write from the file. The file will not have a name, and no other processes will be able to open it, but it will continue to exist until all file descriptors referring to the file are closed or the machine shuts down.
+ */
+bool user_filesys_remove(const char *file) {
+    return true;
+}
+
+/**
+ * @brief Opens the file named `file`.
+ * @returns a nonnegative integer handle called a “file descriptor” (fd), or -1 if the file could not be opened. 
+ * - File descriptors numbered 0 and 1 are reserved for the console: 0 (`STDIN_FILENO`) is standard input and 1 (`STDOUT_FILENO`) is standard output. `open` should never return either of these file descriptors, which are valid as system call arguments only as explicitly described below.
+ * 
+ * @note Each process has an independent set of file descriptors. File descriptors in Pintos are not inherited by child processes created by `exec`.
+ * 
+ * When a single file is opened more than once, whether by a single process or different processes, each open returns a new file descriptor. Different file descriptors for a single file are closed independently in separate calls to `close` and they do **not** share a file position.
+ */
+int user_filesys_open(const char *file) {
+    return 0;
+}
+
+/**
+ * @returns the size, in bytes, of the open file with file descriptor `fd`. Returns `-1` if `fd` does not correspond to an entry in the file descriptor table.
+ */
+int user_filesys_filesize(int fd) {
+    return 0;
+}
+
+/**
+ * @brief Reads `size` bytes from the file open as `fd` into `buffer`.
+ * @returns the number of bytes actually read (0 at end of file), or -1 if the file could not be read (due to a condition other than end of file, such as `fd` not corresponding to an entry in the file descriptor table). `STDIN_FILENO` reads from the keyboard using the `input_getc` function in `devices/input.c`.
+ */
+int user_filesys_read(int fd, void *buffer, unsigned size) {
+    return 0;
+}
+
+/**
+ * @brief Writes `size` bytes from `buffer` to the open file with file descriptor `fd`.
+ * @returns the number of bytes actually written, which may be less than `size` if some bytes could not be written. Returns `-1` if `fd` does not correspond to an entry in the file descriptor table.
+ * 
+ * @note Writing past end-of-file would normally extend the file, but file growth is not implemented by the basic file system. The expected behavior is to write as many bytes as possible up to end-of-file and return the actual number written, or 0 if no bytes could be written at all.
+ * File descriptor 1 writes to the console. Your code to write to the console should write all of `buffer` in one call to the `putbuf` function `lib/kernel/console.c`, at least as long as size is not bigger than a few hundred bytes. It is reasonable to break up larger buffers. Otherwise, lines of text output by different processes may end up interleaved on the console, confusing both human readers and our autograder.
+ */
+int user_filesys_write(int fd, const void *buffer, unsigned size) {
+    return 0;
+}
+
+/**
+ * @brief Changes the next byte to be read or written in open file fd to position, expressed in bytes from the beginning of the file. Thus, a position of 0 is the file’s start. If fd does not correspond to an entry in the file descriptor table, this function should do nothing.
+ * @note A seek past the current end of a file is not an error. A later read obtains 0 bytes, indicating end of file. A later write extends the file, filling any unwritten gap with zeros. However, in Pintos files have a fixed length until Project File Systems is complete, so writes past end-of-file will return an error. These semantics are implemented in the file system and do not require any special effort in the syscall implementation.
+ */
+void user_filesys_seek(int fd, unsigned position) {
+
+}
+
+/**
+ * @returns the position of the next byte to be read or written in open file fd, expressed in bytes from the beginning of the file.
+ * @note If the operation is unsuccessful, it can either exit with -1 or it can just fail silently.
+ */
+int user_filesys_tell(int fd) {
+
+}
+
+/**
+ * @brief Closes file descriptor fd. Exiting or terminating a process must implicitly close all its open file descriptors, as if by calling this function for each one.
+ * @note If the operation is unsuccessful, it can either exit with -1 or it can just fail silently.
+ */
+void user_filesys_close(int fd) {
+
+}
