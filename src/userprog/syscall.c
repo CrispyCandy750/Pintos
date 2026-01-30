@@ -9,18 +9,24 @@
 #include "userprog/process.h"
 #include "userprog/pagedir.h"
 #include "userprog/proc-filesys.h"
+#include "userprog/shared-data.h"
 #include "devices/shutdown.h"
 
 #define EXEC_FAILURE -1
 
 static void syscall_handler(struct intr_frame*);
 
+/* Process Control Syscalls */
 static int syscall_exec_handler(uint32_t* args);
-static int syscall_write_handler(uint32_t* args);
-static bool syscall_create_handler(uint32_t* args);
 static void syscall_exit_handler(int status);
 static int syscall_wait_handler(uint32_t* args);
 static int syscall_fork_handler(struct intr_frame* f);
+static int syscall_practice_handler(uint32_t* args);
+static void syscall_halt_handler(void);
+
+/* File Operation Syscalls */
+static bool syscall_create_handler(uint32_t* args);
+static int syscall_write_handler(uint32_t* args);
 
 static bool copy_from_user_space(uint8_t* dest, const uint8_t* src, size_t max_size);
 
@@ -28,7 +34,7 @@ static uint32_t get_user_uint32(const uint32_t* addr);
 
 void syscall_init(void) { intr_register_int(0x30, 3, INTR_ON, syscall_handler, "syscall"); }
 
-static void syscall_handler(struct intr_frame* f UNUSED) {
+static void syscall_handler(struct intr_frame* f) {
 
   uint32_t* args = ((uint32_t*)f->esp);
 
@@ -44,21 +50,16 @@ static void syscall_handler(struct intr_frame* f UNUSED) {
   uint32_t syscall_number = get_user_uint32(&args[0]);
 
   switch (syscall_number) {
+    /* Process Control Syscalls */
+    case SYS_PRACTICE: f->eax = syscall_practice_handler(args); break;
+    case SYS_HALT: syscall_halt_handler(); break;
     case SYS_EXIT: syscall_exit_handler(get_user_uint32(&args[1])); break;
-    case SYS_PRACTICE:
-      f->eax = (uint32_t)(((int) get_user_uint32(&args[1])) + 1);
-      break;
-    case SYS_HALT:
-      shutdown_power_off();
-      break;
     case SYS_EXEC: f->eax = syscall_exec_handler(args); break;
     case SYS_WAIT: f->eax = syscall_wait_handler(args); break;
     case SYS_FORK: f->eax = syscall_fork_handler(f); break;
-    case SYS_CREATE:
-      char* file = (char*) get_user_uint32(&args[1]);
-      unsigned initial_size = (unsigned) get_user_uint32(&args[2]);
-      f->eax = proc_filesys_create(file, initial_size);
-      break;
+
+    /* File Operation Syscalls */
+    case SYS_CREATE: f->eax = syscall_create_handler(args); break;
     case SYS_WRITE: f->eax = syscall_write_handler(args); break;
     default: break;
   }
@@ -69,7 +70,7 @@ static void syscall_handler(struct intr_frame* f UNUSED) {
  * @param uaddr must be below PHYS_BASE.
  * @returns the byte value if successful, -1 if a segfault occurred.
  */
-static int get_user (const uint8_t *uaddr) {
+static int get_user(const uint8_t *uaddr) {
     int result;
     asm ("movl $1f, %0; movzbl %1, %0; 1:"
     : "=&a" (result) : "m" (*uaddr));
@@ -81,7 +82,7 @@ static int get_user (const uint8_t *uaddr) {
  * @param udst must be below PHYS_BASE.
  * @returns true if successful, false if a segfault occurred.
  */
-static bool put_user (uint8_t *udst, uint8_t byte) {
+UNUSED static bool put_user(uint8_t *udst, uint8_t byte) {
     int error_code;
     asm ("movl $1f, %0; movb %b2, %1; 1:"
     : "=&a" (error_code), "=m" (*udst) : "q" (byte));
@@ -180,30 +181,6 @@ static int syscall_exec_handler(uint32_t* args) {
   return child_pid;
 }
 
-/* Process the WRITE syscall. */
-static int syscall_write_handler(uint32_t* args) {
-  int fd = (int) get_user_uint32(&args[1]);
-  const uint8_t* ubuffer = (const uint8_t*) get_user_uint32(&args[2]);
-  unsigned size = (unsigned) get_user_uint32(&args[3]);
-
-  void* kbuffer = (void*) malloc (size + 1);
-  if (!copy_from_user_space(kbuffer, ubuffer, size)) {
-    free(kbuffer);
-    syscall_exit_handler(EXEC_FAILURE);
-  }
-  ((char*)kbuffer)[size] = '\0';
-  
-  int retval = proc_filesys_write(fd, kbuffer, size);
-  free(kbuffer);
-  return retval;
-}
-
-static bool syscall_create_handler(uint32_t* args) {
-  char* ufile = (char*) get_user_uint32(&args[1]);
-  unsigned initial_size = (unsigned) get_user_uint32(&args[2]);
-  return true;
-}
-
 /**
  * @brief the handler of EXIT syscall.
  * @cite lib/user/syscall.c: void exit(int status)
@@ -230,4 +207,53 @@ static int syscall_wait_handler(uint32_t* args) {
  */
 static int syscall_fork_handler(struct intr_frame* f) {
   return process_fork(f);
+}
+
+/**
+ * @brief the handler of FORK syscall.
+ * @cite lib/user/syscall.c: int practice(int i)
+ */
+static int syscall_practice_handler(uint32_t* args) {
+  return ((int) get_user_uint32(&args[1])) + 1;
+}
+
+/**
+ * @brief the handler of HALT syscall.
+ * @cite lib/user/syscall.c: void halt(void)
+ */
+static void syscall_halt_handler(void) {
+  shutdown();
+}
+
+
+/* Process the WRITE syscall. */
+static int syscall_write_handler(uint32_t* args) {
+  int fd = (int) get_user_uint32(&args[1]);
+  const uint8_t* ubuffer = (const uint8_t*) get_user_uint32(&args[2]);
+  unsigned size = (unsigned) get_user_uint32(&args[3]);
+
+  void* kbuffer = (void*) malloc (size + 1);
+  if (!copy_from_user_space(kbuffer, ubuffer, size)) {
+    free(kbuffer);
+    syscall_exit_handler(EXEC_FAILURE);
+  }
+  ((char*)kbuffer)[size] = '\0';
+  
+  int retval = proc_filesys_write(fd, kbuffer, size);
+  free(kbuffer);
+  return retval;
+}
+
+/**
+ * @brief the handler of EXIT syscall.
+ * @cite lib/user/syscall.c: bool create(const char* file, unsigned initial_size)
+ */
+static bool syscall_create_handler(uint32_t* args) {
+  uint8_t* ufile = (uint8_t*) get_user_uint32(&args[1]);
+  char* kfile = copy_user_str(ufile);
+  if (kfile == NULL)
+    syscall_exit_handler(EXEC_FAILURE);
+  unsigned initial_size = (unsigned) get_user_uint32(&args[2]);
+  
+  return proc_filesys_create(kfile, initial_size);
 }
