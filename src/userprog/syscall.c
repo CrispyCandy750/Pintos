@@ -19,6 +19,7 @@ static int syscall_exec_handler(uint32_t* args);
 static int syscall_write_handler(uint32_t* args);
 static bool syscall_create_handler(uint32_t* args);
 static void syscall_exit_handler(int status);
+static int syscall_wait_handler(uint32_t* args);
 
 static bool copy_from_user_space(uint8_t* dest, const uint8_t* src, size_t max_size);
 
@@ -50,10 +51,7 @@ static void syscall_handler(struct intr_frame* f UNUSED) {
       shutdown_power_off();
       break;
     case SYS_EXEC: f->eax = syscall_exec_handler(args); break;
-    case SYS_WAIT:
-      pid_t child_pid = (pid_t) get_user_uint32(&args[1]);
-      f->eax = (uint32_t) process_wait(child_pid);
-      break;
+    case SYS_WAIT: f->eax = syscall_wait_handler(args); break;
     case SYS_FORK:
       f->eax = (uint32_t) process_fork(f);
       break;
@@ -216,4 +214,13 @@ static void syscall_exit_handler(int status) {
   write_shared_data(t->exit_status, (void*) status);
   printf("%s: exit(%d)\n", t->pcb->process_name, status);
   process_exit();
+}
+
+/**
+ * @brief the handler of WAIT syscall.
+ * @cite lib/user/syscall.c: int wait(pid_t pid)
+ */
+static int syscall_wait_handler(uint32_t* args) {
+  pid_t child_pid = get_user_uint32(&args[1]);
+  return process_wait(child_pid);
 }
