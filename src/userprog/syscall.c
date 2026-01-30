@@ -20,6 +20,7 @@ static int syscall_write_handler(uint32_t* args);
 static bool syscall_create_handler(uint32_t* args);
 static void syscall_exit_handler(int status);
 static int syscall_wait_handler(uint32_t* args);
+static int syscall_fork_handler(struct intr_frame* f);
 
 static bool copy_from_user_space(uint8_t* dest, const uint8_t* src, size_t max_size);
 
@@ -52,9 +53,7 @@ static void syscall_handler(struct intr_frame* f UNUSED) {
       break;
     case SYS_EXEC: f->eax = syscall_exec_handler(args); break;
     case SYS_WAIT: f->eax = syscall_wait_handler(args); break;
-    case SYS_FORK:
-      f->eax = (uint32_t) process_fork(f);
-      break;
+    case SYS_FORK: f->eax = syscall_fork_handler(f); break;
     case SYS_CREATE:
       char* file = (char*) get_user_uint32(&args[1]);
       unsigned initial_size = (unsigned) get_user_uint32(&args[2]);
@@ -223,4 +222,12 @@ static void syscall_exit_handler(int status) {
 static int syscall_wait_handler(uint32_t* args) {
   pid_t child_pid = get_user_uint32(&args[1]);
   return process_wait(child_pid);
+}
+
+/**
+ * @brief the handler of FORK syscall.
+ * @cite lib/user/syscall.c: pid_t fork(void)
+ */
+static int syscall_fork_handler(struct intr_frame* f) {
+  return process_fork(f);
 }
