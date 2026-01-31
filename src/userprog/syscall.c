@@ -44,8 +44,7 @@ static void syscall_handler(struct intr_frame* f) {
    * when debugging. It will cause tests to fail, however, so you should not
    * include it in your final submission.
    */
-
-  /* printf("System call number: %d\n", args[0]); */
+  // printf("System call number: %d\n", args[0]);
 
   uint32_t syscall_number = get_user_uint32(&args[0]);
 
@@ -163,7 +162,7 @@ static bool copy_from_user_space(uint8_t* dest, const uint8_t* src, size_t max_s
 /**
  * @brief the handler of EXEC syscall.
  * @returns the new process’s program id (pid). If the program cannot load or run for any reason, return -1.
- * @cite lib/user/syscall.c: pid_t exec(const char* file)
+ * @note syscall function prototype: lib/user/syscall.c: pid_t exec(const char* file)
  */
 static int syscall_exec_handler(uint32_t* args) {
   
@@ -183,7 +182,7 @@ static int syscall_exec_handler(uint32_t* args) {
 
 /**
  * @brief the handler of EXIT syscall.
- * @cite lib/user/syscall.c: void exit(int status)
+ * @note syscall function prototype: lib/user/syscall.c: void exit(int status)
  */
 static void syscall_exit_handler(int status) {
   struct thread* t = thread_current();
@@ -194,7 +193,7 @@ static void syscall_exit_handler(int status) {
 
 /**
  * @brief the handler of WAIT syscall.
- * @cite lib/user/syscall.c: int wait(pid_t pid)
+ * @note syscall function prototype: lib/user/syscall.c: int wait(pid_t pid)
  */
 static int syscall_wait_handler(uint32_t* args) {
   pid_t child_pid = get_user_uint32(&args[1]);
@@ -203,7 +202,7 @@ static int syscall_wait_handler(uint32_t* args) {
 
 /**
  * @brief the handler of FORK syscall.
- * @cite lib/user/syscall.c: pid_t fork(void)
+ * @note syscall function prototype: lib/user/syscall.c: pid_t fork(void)
  */
 static int syscall_fork_handler(struct intr_frame* f) {
   return process_fork(f);
@@ -211,7 +210,7 @@ static int syscall_fork_handler(struct intr_frame* f) {
 
 /**
  * @brief the handler of FORK syscall.
- * @cite lib/user/syscall.c: int practice(int i)
+ * @note syscall function prototype: lib/user/syscall.c: int practice(int i)
  */
 static int syscall_practice_handler(uint32_t* args) {
   return ((int) get_user_uint32(&args[1])) + 1;
@@ -219,7 +218,7 @@ static int syscall_practice_handler(uint32_t* args) {
 
 /**
  * @brief the handler of HALT syscall.
- * @cite lib/user/syscall.c: void halt(void)
+ * @note syscall function prototype: lib/user/syscall.c: void halt(void)
  */
 static void syscall_halt_handler(void) {
   shutdown();
@@ -246,7 +245,7 @@ static int syscall_write_handler(uint32_t* args) {
 
 /**
  * @brief the handler of EXIT syscall.
- * @cite lib/user/syscall.c: bool create(const char* file, unsigned initial_size)
+ * @note syscall function prototype: lib/user/syscall.c: bool create(const char* file, unsigned initial_size)
  */
 static bool syscall_create_handler(uint32_t* args) {
   uint8_t* ufile = (uint8_t*) get_user_uint32(&args[1]);
