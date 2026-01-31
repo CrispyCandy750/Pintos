@@ -30,6 +30,7 @@ static void syscall_halt_handler(void);
 static bool syscall_create_handler(uint32_t* args);
 static int syscall_write_handler(uint32_t* args);
 static int syscall_open_handler(uint32_t* args);
+static int syscall_filesize_handler(uint32_t* args);
 
 static bool copy_from_user_space(uint8_t* dest, const uint8_t* src, size_t max_size);
 
@@ -63,6 +64,7 @@ static void syscall_handler(struct intr_frame* f) {
     /* File Operation Syscalls */
     case SYS_CREATE: f->eax = syscall_create_handler(args); break;
     case SYS_OPEN: f->eax = syscall_open_handler(args); break;
+    case SYS_FILESIZE: f->eax = syscall_filesize_handler(args); break;
     case SYS_WRITE: f->eax = syscall_write_handler(args); break;
     default: break;
   }
@@ -274,4 +276,13 @@ static int syscall_open_handler(uint32_t* args) {
   int fd = proc_filesys_open(kfile);
   free(kfile);
   return fd;
+}
+
+/**
+ * @brief the handler of FILESIZE syscall.
+ * @note syscall function prototype: lib/user/syscall.c: int filesize(int fd)
+ */
+static int syscall_filesize_handler(uint32_t* args) {
+  int fd = get_user_uint32(&args[1]);
+  return proc_filesys_filesize(fd);
 }

@@ -45,6 +45,7 @@ void free_opened_files(opened_files_t* opened_files) {
 static int allocate_fd(void);
 static int opened_files_num(void);
 static void add_opened_file(opened_file_elem_t* opened_file_elem);
+static struct file* look_up_opened_file(int fd);
 
 /**
  * @brief Creates a new file called `file` initially `initial_size` bytes in size. 
@@ -103,7 +104,9 @@ int proc_filesys_open(const char *file_name) {
  * @returns the size, in bytes, of the open file with file descriptor `fd`. Returns `-1` if `fd` does not correspond to an entry in the file descriptor table.
  */
 int proc_filesys_filesize(int fd) {
-    return 0;
+    struct file *file = look_up_opened_file(fd);
+    if (file == NULL) return -1;
+    return file_length(file);
 }
 
 /**
@@ -190,4 +193,23 @@ static void add_opened_file(opened_file_elem_t* opened_file_elem) {
     lock_acquire(&opened_files->lock);
     list_push_back(&opened_files->opened_files, &opened_file_elem->elem);
     lock_release(&opened_files->lock);
+}
+
+
+/**
+ * @returns the open file description according to the @param fd
+ */
+static struct file* look_up_opened_file(int fd) {
+    struct list *opened_files = &thread_current()->pcb->opened_files->opened_files;
+    struct list_elem *e;
+    opened_file_elem_t *opened_file_elem = NULL;
+    for (e = list_begin(opened_files); e != list_end(opened_files); e = list_next(e)) {
+        opened_file_elem = list_entry(e, opened_file_elem_t, elem);
+        if (opened_file_elem->fd == fd) {
+            return (struct file*) opened_file_elem->shared_file->data;
+        } else if (opened_file_elem->fd > fd) {
+            break;
+        }
+    }
+    return NULL;
 }
