@@ -1,6 +1,8 @@
 #include "userprog/syscall.h"
 #include <stdio.h>
 #include <syscall-nr.h>
+#include <stdlib.h>
+#include <string.h>
 #include "threads/interrupt.h"
 #include "threads/thread.h"
 #include "threads/vaddr.h"
@@ -27,6 +29,7 @@ static void syscall_halt_handler(void);
 /* File Operation Syscalls */
 static bool syscall_create_handler(uint32_t* args);
 static int syscall_write_handler(uint32_t* args);
+static int syscall_open_handler(uint32_t* args);
 
 static bool copy_from_user_space(uint8_t* dest, const uint8_t* src, size_t max_size);
 
@@ -59,6 +62,7 @@ static void syscall_handler(struct intr_frame* f) {
 
     /* File Operation Syscalls */
     case SYS_CREATE: f->eax = syscall_create_handler(args); break;
+    case SYS_OPEN: f->eax = syscall_open_handler(args); break;
     case SYS_WRITE: f->eax = syscall_write_handler(args); break;
     default: break;
   }
@@ -116,11 +120,11 @@ static uint32_t get_user_uint32(const uint32_t* addr) {
 /**
  * @returns the length of string in user space. If a space is invalid or not allocated, returns -1.
  */
-static unsigned user_strlen(const uint8_t* ubuffer) {
+static unsigned user_strlen(const char* ubuffer) {
   if (ubuffer == NULL) return -1;
   const uint8_t* s;
   int len = 0, user_byte;
-  for (s = ubuffer, len = 0; (user_byte = get_user_byte(s++)) != -1 && (char) user_byte != '\0'; len++);
+  for (s = (uint8_t*) ubuffer, len = 0; (user_byte = get_user_byte(s++)) != -1 && (char) user_byte != '\0'; len++);
   if (user_byte == -1)
     return -1;
   return len;
@@ -129,15 +133,14 @@ static unsigned user_strlen(const uint8_t* ubuffer) {
 /**
  * @returns the copy string of ubuffer.
  */
-static char* copy_user_str(const uint8_t* ubuffer) {
+static char* copy_user_str(const char* ubuffer) {
   int len = user_strlen(ubuffer);
   if (len == -1) return NULL;
   
   char* kbuffer = (char*) malloc (sizeof(char) * (len + 1));
   if (kbuffer == NULL) return NULL;
-  
-  for (int i = 0; i < len; i++)
-    kbuffer[i] = ubuffer[i];
+
+  memcpy(kbuffer, ubuffer, len);
   kbuffer[len] = 0;
 
   return kbuffer;
@@ -167,7 +170,7 @@ static bool copy_from_user_space(uint8_t* dest, const uint8_t* src, size_t max_s
 static int syscall_exec_handler(uint32_t* args) {
   
   /* ucmd_line is the cmd_line in user space. */
-  uint8_t *ucmd_line = (uint8_t*) get_user_uint32(&args[1]);
+  char *ucmd_line = (char*) get_user_uint32(&args[1]);
   /* ucmd_line is the cmd_line in kernel space. */
   char *kcmd_line = copy_user_str(ucmd_line);
   if (kcmd_line == NULL)
@@ -248,11 +251,27 @@ static int syscall_write_handler(uint32_t* args) {
  * @note syscall function prototype: lib/user/syscall.c: bool create(const char* file, unsigned initial_size)
  */
 static bool syscall_create_handler(uint32_t* args) {
-  uint8_t* ufile = (uint8_t*) get_user_uint32(&args[1]);
+  char* ufile = (char*) get_user_uint32(&args[1]);
   char* kfile = copy_user_str(ufile);
   if (kfile == NULL)
     syscall_exit_handler(EXEC_FAILURE);
   unsigned initial_size = (unsigned) get_user_uint32(&args[2]);
   
-  return proc_filesys_create(kfile, initial_size);
+  bool create_result = proc_filesys_create(kfile, initial_size);
+  free(kfile);
+  return create_result;
+}
+
+/**
+ * @brief the handler of OPEN syscall.
+ * @note syscall function prototype: lib/user/syscall.c: int open(const char* file)
+ */
+static int syscall_open_handler(uint32_t* args) {
+  const char* ufile = (char*) get_user_uint32(&args[1]);
+  char* kfile = copy_user_str(ufile);
+  if (kfile == NULL)
+    syscall_exit_handler(EXEC_FAILURE);
+  int fd = proc_filesys_open(kfile);
+  free(kfile);
+  return fd;
 }

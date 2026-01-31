@@ -3,6 +3,7 @@
 
 #include "threads/thread.h"
 #include "threads/interrupt.h"
+#include "userprog/proc-filesys.h"
 #include <stdint.h>
 
 // At most 8MB can be allocated to the stack
@@ -29,10 +30,11 @@ struct process {
   char process_name[16];      /* Name of the main thread */
   struct thread* main_thread; /* Pointer to main thread */
   struct list child_status_list;  /* The exit status of child processes. */
+  opened_files_t *opened_files; /* Opened files. */
 };
 
 // void process_init(struct process** pcb);
-void process_init(struct process* pcb);
+bool process_init(struct process* pcb);
 void free_process(struct process* pcb);
 
 void userprog_init(void);

@@ -2,6 +2,18 @@
 #define PROC_FILESYS
 
 #include <stdbool.h>
+#include "userprog/shared-data.h"
+#include <list.h>
+
+typedef struct {
+    struct lock lock;
+    int opened_file_cnt;
+    int next_fd;
+    struct list opened_files;
+} opened_files_t;
+
+bool opened_files_init(opened_files_t* opened_files);
+void free_opened_files(opened_files_t* opened_files);
 
 bool proc_filesys_create(const char *file, unsigned initial_size);
 bool proc_filesys_remove(const char *file);

@@ -62,7 +62,7 @@ static bool process_exec_aux_init(process_exec_aux_t* process_exec_aux, argv_t* 
   
   shared_data_t* load_status = (shared_data_t*) malloc (sizeof (shared_data_t));
   if (load_status == NULL) return false;
-  shared_data_init(load_status);
+  shared_data_init(load_status, 0, NULL, 2);
   process_exec_aux->load_status = load_status;
 
   shared_data_t* exit_status = (shared_data_t*) malloc (sizeof (shared_data_t));
@@ -70,7 +70,7 @@ static bool process_exec_aux_init(process_exec_aux_t* process_exec_aux, argv_t* 
     free(load_status);
     return false;
   }
-  shared_data_init(exit_status);
+  shared_data_init(exit_status, 0, NULL, 2);
   process_exec_aux->exit_status = exit_status;
 
   return true;
@@ -114,10 +114,20 @@ void userprog_init(void) {
   process_init(t->pcb);
 }
 
-void process_init(struct process* pcb) {
+bool process_init(struct process* pcb) {
   ASSERT(pcb);
+
+  opened_files_t *opened_files = (opened_files_t*) malloc (sizeof(opened_files_t));
+  if (opened_files == NULL) return false;
+  if (!opened_files_init(opened_files)) {
+    free(opened_files);
+    return false;
+  }
+  pcb->opened_files = opened_files;
+
   pcb->pagedir = NULL;
   list_init(&pcb->child_status_list);
+  return true;
 }
 
 static void free_all_child_status(struct list *child_status_list) {
@@ -187,7 +197,7 @@ UNUSED static void start_process(void* process_exec_aux_) {
   if (success) {
     // Ensure that timer_interrupt() -> schedule() -> process_activate()
     // does not try to activate our uninitialized pagedir
-    process_init(new_pcb);
+    success = process_init(new_pcb);
     t->pcb = new_pcb;
 
     // Continue initializing the PCB as normal
@@ -421,7 +431,7 @@ static bool process_fork_aux_init(process_fork_aux_t* process_fork_aux, struct i
   
   shared_data_t* fork_status = (shared_data_t*) malloc (sizeof (shared_data_t));
   if (fork_status == NULL) return false;
-  shared_data_init(fork_status);
+  shared_data_init(fork_status, 0, NULL, 2);
   process_fork_aux->fork_status = fork_status;
 
   shared_data_t* exit_status = (shared_data_t*) malloc (sizeof (shared_data_t));
@@ -429,7 +439,7 @@ static bool process_fork_aux_init(process_fork_aux_t* process_fork_aux, struct i
     free(fork_status);
     return false;
   }
-  shared_data_init(exit_status);
+  shared_data_init(exit_status, 0, NULL, 2);
   process_fork_aux->exit_status = exit_status;
 
   return true;
@@ -461,7 +471,7 @@ UNUSED static void copy_process(void* process_fork_aux_) {
   /* Initialize process control block */
   if (success) {
     // Ensure that timer_interrupt() -> schedule() -> process_activate() does not try to activate our uninitialized pagedir
-    process_init(new_pcb);
+    success = process_init(new_pcb);
     t->pcb = new_pcb;
 
     // Continue initializing the PCB as normal

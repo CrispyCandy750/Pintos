@@ -1,7 +1,50 @@
 #include "userprog/proc-filesys.h"
+#include "userprog/process.h"
 #include "filesys/filesys.h"
+#include "filesys/file.h"
+#include "threads/thread.h"
+#include "threads/malloc.h"
 
 #include <stdio.h>
+
+#define MAX_OPENED_FILES 128
+#define MIN_USER_FD 2 // 0 and 1 is occupied.
+
+typedef struct {
+    int fd;
+    shared_data_t *shared_file;
+    struct list_elem elem;
+} opened_file_elem_t;
+
+static bool opened_file_elem_init(opened_file_elem_t *opened_file_elem, int fd, struct file *file) {
+    if (opened_file_elem == NULL) return false;
+    shared_data_t *shared_file = (shared_data_t*) malloc (sizeof (shared_data_t));
+    if (shared_file == NULL) return false;
+    shared_data_init(shared_file, 0, file, 1);
+    opened_file_elem->fd = fd;
+    opened_file_elem->shared_file = shared_file;
+    return true;
+}
+
+bool opened_files_init(opened_files_t* opened_files) {
+    if (opened_files == NULL) return false;
+    lock_init(&opened_files->lock);
+    opened_files->opened_file_cnt = 0;
+    opened_files->next_fd = MIN_USER_FD; 
+    list_init(&opened_files->opened_files);
+    return true;
+}
+
+/**
+ * TODO: 这里应该将所有的文件都给close, 因此这里并不是调用所有的文件，而是一个一个吧？
+ */
+void free_opened_files(opened_files_t* opened_files) {
+    return;
+}
+
+static int allocate_fd(void);
+static int opened_files_num(void);
+static void add_opened_file(opened_file_elem_t* opened_file_elem);
 
 /**
  * @brief Creates a new file called `file` initially `initial_size` bytes in size. 
@@ -31,8 +74,29 @@ bool proc_filesys_remove(const char *file) {
  * 
  * When a single file is opened more than once, whether by a single process or different processes, each open returns a new file descriptor. Different file descriptors for a single file are closed independently in separate calls to `close` and they do **not** share a file position.
  */
-int proc_filesys_open(const char *file) {
-    return 0;
+int proc_filesys_open(const char *file_name) {
+
+    if (opened_files_num() >= MAX_OPENED_FILES) return -1;
+    int fd = allocate_fd();
+    if (fd < MIN_USER_FD) return -1;
+    opened_file_elem_t *opened_file_elem = (opened_file_elem_t*) malloc (sizeof (opened_file_elem_t));
+    if (opened_file_elem == NULL) return -1;
+
+    struct file *file = filesys_open(file_name);
+    if (file == NULL) {
+        free(opened_file_elem);
+        return -1;
+    }
+
+    if (!opened_file_elem_init(opened_file_elem, fd, file)) {
+        free(opened_file_elem);
+        file_close(file);
+        return -1;
+    }
+
+    add_opened_file(opened_file_elem);
+
+    return fd;
 }
 
 /**
@@ -92,4 +156,38 @@ int proc_filesys_tell(int fd) {
  */
 void proc_filesys_close(int fd) {
 
+}
+
+/**
+ * @brief Allocates a new file descriptor.
+ */
+static int allocate_fd(void) {
+    int new_fd;
+    opened_files_t *opened_files = thread_current()->pcb->opened_files;
+    lock_acquire(&opened_files->lock);
+    new_fd = opened_files->next_fd++;
+    lock_release(&opened_files->lock);
+    return new_fd;
+}
+
+/**
+ * @returns the number of opened files of current process.
+ */
+static int opened_files_num(void) {
+    int opened_files_cnt;
+    opened_files_t *opened_files = thread_current()->pcb->opened_files;
+    lock_acquire(&opened_files->lock);
+    opened_files_cnt = opened_files->opened_file_cnt;
+    lock_release(&opened_files->lock);
+    return opened_files_cnt;
+}
+
+/**
+ * @brief add the opened file into the list of current process.
+ */
+static void add_opened_file(opened_file_elem_t* opened_file_elem) {
+    opened_files_t *opened_files = thread_current()->pcb->opened_files;
+    lock_acquire(&opened_files->lock);
+    list_push_back(&opened_files->opened_files, &opened_file_elem->elem);
+    lock_release(&opened_files->lock);
 }
