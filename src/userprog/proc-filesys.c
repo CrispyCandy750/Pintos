@@ -157,7 +157,9 @@ int proc_filesys_write(int fd, const void *buffer, unsigned size) {
  * @note A seek past the current end of a file is not an error. A later read obtains 0 bytes, indicating end of file. A later write extends the file, filling any unwritten gap with zeros. However, in Pintos files have a fixed length until Project File Systems is complete, so writes past end-of-file will return an error. These semantics are implemented in the file system and do not require any special effort in the syscall implementation.
  */
 void proc_filesys_seek(int fd, unsigned position) {
-
+    struct file *file = look_up_opened_file(fd);
+    if (file == NULL) return;
+    file_seek(file, position);
 }
 
 /**
@@ -165,7 +167,9 @@ void proc_filesys_seek(int fd, unsigned position) {
  * @note If the operation is unsuccessful, it can either exit with -1 or it can just fail silently.
  */
 int proc_filesys_tell(int fd) {
-    return 0;
+    struct file *file = look_up_opened_file(fd);
+    if (file == NULL) return -1;
+    return file_tell(file);
 }
 
 /**
@@ -207,6 +211,7 @@ static void add_opened_file(opened_file_elem_t* opened_file_elem) {
     opened_files_t *opened_files = thread_current()->pcb->opened_files;
     lock_acquire(&opened_files->lock);
     list_push_back(&opened_files->opened_files, &opened_file_elem->elem);
+    opened_files->opened_file_cnt++;
     lock_release(&opened_files->lock);
 }
 

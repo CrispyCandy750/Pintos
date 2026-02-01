@@ -32,6 +32,8 @@ static int syscall_write_handler(uint32_t* args);
 static int syscall_read_handler(uint32_t* args);
 static int syscall_open_handler(uint32_t* args);
 static int syscall_filesize_handler(uint32_t* args);
+static void syscall_seek_handler(uint32_t* args);
+static int syscall_tell_handler(uint32_t* args);
 
 static uint32_t get_user_uint32(const uint32_t* addr);
 
@@ -66,6 +68,7 @@ static void syscall_handler(struct intr_frame* f) {
     case SYS_FILESIZE: f->eax = syscall_filesize_handler(args); break;
     case SYS_READ: f->eax = syscall_read_handler(args); break;
     case SYS_WRITE: f->eax = syscall_write_handler(args); break;
+    case SYS_SEEK: syscall_seek_handler(args);
     default: break;
   }
 }
@@ -129,22 +132,6 @@ static bool copy_to_user(uint8_t *udest, const uint8_t *ksrc, unsigned size) {
       return false;
   return true;
 }
-
-// /* Copy the char from the user space. */
-// static bool copy_from_user_space(uint8_t* dest, const uint8_t* src, size_t max_size) {
-//   if (dest == NULL || src == NULL)
-//     return false;
-//   const uint8_t* s = src;
-//   uint8_t *d = dest;
-//   int user_byte;
-//   size_t i = 0;
-//   do {
-//     user_byte = get_user_byte(s++);
-//     if (user_byte == -1) return false;
-//     *(d++) = (char) user_byte;
-//   } while ((uint8_t) user_byte != '\0' && (++i) < max_size);
-//   return true;
-// }
 
 /**
  * @brief the handler of EXEC syscall.
@@ -301,9 +288,24 @@ static int syscall_read_handler(uint32_t* args) {
   return read_size;
 }
 
+/**
+ * @brief the handler of READ syscall.
+ * @note syscall function prototype: lib/user/syscall.c: void seek(int fd, unsigned position)
+ */
+static void syscall_seek_handler(uint32_t* args) {
+  int fd = get_user_uint32(&args[32]);
+  unsigned position = get_user_uint32(&args[32]);
+  proc_filesys_seek(fd, position);
+}
 
-
-
+/**
+ * @brief the handler of TELL syscall.
+ * @note syscall function prototype: lib/user/syscall.c: unsigned tell(int fd)
+ */
+static int syscall_tell_handler(uint32_t* args) {
+  int fd = get_user_uint32(&args[1]);
+  return proc_filesys_tell(fd);
+}
 
 
 
