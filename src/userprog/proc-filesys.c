@@ -22,7 +22,7 @@ static bool opened_file_elem_init(opened_file_elem_t *opened_file_elem, int fd, 
     if (opened_file_elem == NULL) return false;
     shared_data_t *shared_file = (shared_data_t*) malloc (sizeof (shared_data_t));
     if (shared_file == NULL) return false;
-    shared_data_init(shared_file, 0, file, 1);
+    shared_data_init(shared_file, 0, file, 1, true);
     opened_file_elem->fd = fd;
     opened_file_elem->shared_file = shared_file;
     return true;
@@ -33,21 +33,22 @@ bool opened_files_init(opened_files_t* opened_files) {
     lock_init(&opened_files->lock);
     opened_files->opened_file_cnt = 0;
     opened_files->next_fd = MIN_USER_FD; 
-    list_init(&opened_files->opened_files);
+    list_init(&opened_files->opened_file_list);
     return true;
 }
 
 /**
  * TODO: 这里应该将所有的文件都给close, 因此这里并不是调用所有的文件，而是一个一个吧？
  */
-void free_opened_files(opened_files_t* opened_files) {
+void free_opened_files(opened_files_t* opened_files UNUSED) {
     return;
 }
 
-static int allocate_fd(void);
 static int opened_files_num(void);
-static void add_opened_file(opened_file_elem_t* opened_file_elem);
+static int add_opened_file(struct file *file);
 static struct file* look_up_opened_file(int fd);
+static opened_file_elem_t* look_up_opened_file_elem(int fd);
+static void remove_opened_file_elem(opened_file_elem_t* opened_file_elem);
 
 /**
  * @brief Creates a new file called `file` initially `initial_size` bytes in size. 
@@ -64,7 +65,7 @@ bool proc_filesys_create(const char *file, unsigned initial_size) {
  * @note A file may be removed regardless of whether it is open or closed, and removing an open file does not close it. 
  * @details When a file is removed any process which has a file descriptor for that file may continue to use that descriptor. This means that they can read and write from the file. The file will not have a name, and no other processes will be able to open it, but it will continue to exist until all file descriptors referring to the file are closed or the machine shuts down.
  */
-bool proc_filesys_remove(const char *file) {
+bool proc_filesys_remove(const char *file UNUSED) {
     return true;
 }
 
@@ -80,24 +81,12 @@ bool proc_filesys_remove(const char *file) {
 int proc_filesys_open(const char *file_name) {
 
     if (opened_files_num() >= MAX_OPENED_FILES) return -1;
-    int fd = allocate_fd();
-    if (fd < MIN_USER_FD) return -1;
-    opened_file_elem_t *opened_file_elem = (opened_file_elem_t*) malloc (sizeof (opened_file_elem_t));
-    if (opened_file_elem == NULL) return -1;
-
     struct file *file = filesys_open(file_name);
-    if (file == NULL) {
-        free(opened_file_elem);
-        return -1;
-    }
+    if (file == NULL) return -1;
 
-    if (!opened_file_elem_init(opened_file_elem, fd, file)) {
-        free(opened_file_elem);
-        file_close(file);
-        return -1;
-    }
-
-    add_opened_file(opened_file_elem);
+    int fd = add_opened_file(file);
+    if (fd == -1)  
+        free(file);
 
     return fd;
 }
@@ -177,7 +166,10 @@ int proc_filesys_tell(int fd) {
  * @note If the operation is unsuccessful, it can either exit with -1 or it can just fail silently.
  */
 void proc_filesys_close(int fd) {
-    return;
+    if (fd == STDOUT_FILENO || fd == STDIN_FILENO) return;
+    opened_file_elem_t *opened_file_elem = look_up_opened_file_elem(fd);
+    if (opened_file_elem == NULL) return;
+    remove_opened_file_elem(opened_file_elem);
 }
 
 /**
@@ -207,12 +199,57 @@ static int opened_files_num(void) {
 /**
  * @brief add the opened file into the list of current process.
  */
-static void add_opened_file(opened_file_elem_t* opened_file_elem) {
+static void add_opened_file_elem(opened_file_elem_t* opened_file_elem) {
     opened_files_t *opened_files = thread_current()->pcb->opened_files;
     lock_acquire(&opened_files->lock);
-    list_push_back(&opened_files->opened_files, &opened_file_elem->elem);
+    list_push_back(&opened_files->opened_file_list, &opened_file_elem->elem);
     opened_files->opened_file_cnt++;
     lock_release(&opened_files->lock);
+}
+
+/**
+ * @brief add the opened file into the list of current process.
+ * @returns the fd of the 
+ */
+static int add_opened_file(struct file *file) {
+    if (file == NULL) return -1;
+
+    int fd = allocate_fd();
+    if (fd < MIN_USER_FD) return -1;
+    opened_file_elem_t *opened_file_elem = (opened_file_elem_t*) malloc (sizeof (opened_file_elem_t));
+    if (opened_file_elem == NULL) return -1;
+
+    if (!opened_file_elem_init(opened_file_elem, fd, file)) {
+        free(opened_file_elem);
+        return -1;
+    }
+
+    add_opened_file_elem(opened_file_elem);
+    return fd;
+}
+
+/**
+ * @returns the opened_file_elem corresponding to the fd from the opened_files in process.
+ */
+static opened_file_elem_t* look_up_opened_file_elem(int fd) {
+    opened_files_t *opened_files = thread_current()->pcb->opened_files;
+    struct list *opened_files_list = &opened_files->opened_file_list;
+    struct list_elem *e;
+    opened_file_elem_t *opened_file_elem, *ret_opened_file_elem = NULL;
+
+    lock_acquire(&opened_files->lock);
+    for (e = list_begin(opened_files_list); e != list_end(opened_files_list); e = list_next(e)) {
+        opened_file_elem = list_entry(e, opened_file_elem_t, elem);
+        if (opened_file_elem->fd == fd) {
+            ret_opened_file_elem = opened_file_elem;
+            break;
+        } else if (opened_file_elem->fd > fd) {
+            break;
+        }
+    }
+    lock_release(&opened_files->lock);
+
+    return ret_opened_file_elem;
 }
 
 
@@ -220,16 +257,22 @@ static void add_opened_file(opened_file_elem_t* opened_file_elem) {
  * @returns the open file description according to the @param fd
  */
 static struct file* look_up_opened_file(int fd) {
-    struct list *opened_files = &thread_current()->pcb->opened_files->opened_files;
-    struct list_elem *e;
-    opened_file_elem_t *opened_file_elem = NULL;
-    for (e = list_begin(opened_files); e != list_end(opened_files); e = list_next(e)) {
-        opened_file_elem = list_entry(e, opened_file_elem_t, elem);
-        if (opened_file_elem->fd == fd) {
-            return (struct file*) opened_file_elem->shared_file->data;
-        } else if (opened_file_elem->fd > fd) {
-            break;
-        }
-    }
-    return NULL;
+    opened_file_elem_t *opened_file_elem = look_up_opened_file_elem(fd);
+    if (opened_file_elem == NULL) return NULL;
+    return (struct file*) opened_file_elem->shared_file->data;
+}
+
+/**
+ * @brief removes the opened_file_elem from the list.
+ */
+static void remove_opened_file_elem(opened_file_elem_t* opened_file_elem) {
+    opened_files_t *opened_files = thread_current()->pcb->opened_files;
+
+    lock_acquire(&opened_files->lock);
+    list_remove(&opened_file_elem->elem);
+    try_to_free_shared_data(opened_file_elem->shared_file);
+    opened_files->opened_file_cnt--;
+    lock_release(&opened_files->lock);
+
+    free(opened_file_elem);
 }

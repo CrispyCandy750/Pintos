@@ -62,7 +62,7 @@ static bool process_exec_aux_init(process_exec_aux_t* process_exec_aux, argv_t* 
   
   shared_data_t* load_status = (shared_data_t*) malloc (sizeof (shared_data_t));
   if (load_status == NULL) return false;
-  shared_data_init(load_status, 0, NULL, 2);
+  shared_data_init(load_status, 0, NULL, 2, false);
   process_exec_aux->load_status = load_status;
 
   shared_data_t* exit_status = (shared_data_t*) malloc (sizeof (shared_data_t));
@@ -70,7 +70,7 @@ static bool process_exec_aux_init(process_exec_aux_t* process_exec_aux, argv_t* 
     free(load_status);
     return false;
   }
-  shared_data_init(exit_status, 0, NULL, 2);
+  shared_data_init(exit_status, 0, NULL, 2, false);
   process_exec_aux->exit_status = exit_status;
 
   return true;
@@ -431,7 +431,7 @@ static bool process_fork_aux_init(process_fork_aux_t* process_fork_aux, struct i
   
   shared_data_t* fork_status = (shared_data_t*) malloc (sizeof (shared_data_t));
   if (fork_status == NULL) return false;
-  shared_data_init(fork_status, 0, NULL, 2);
+  shared_data_init(fork_status, 0, NULL, 2, false);
   process_fork_aux->fork_status = fork_status;
 
   shared_data_t* exit_status = (shared_data_t*) malloc (sizeof (shared_data_t));
@@ -439,7 +439,7 @@ static bool process_fork_aux_init(process_fork_aux_t* process_fork_aux, struct i
     free(fork_status);
     return false;
   }
-  shared_data_init(exit_status, 0, NULL, 2);
+  shared_data_init(exit_status, 0, NULL, 2, false);
   process_fork_aux->exit_status = exit_status;
 
   return true;

@@ -34,6 +34,7 @@ static int syscall_open_handler(uint32_t* args);
 static int syscall_filesize_handler(uint32_t* args);
 static void syscall_seek_handler(uint32_t* args);
 static int syscall_tell_handler(uint32_t* args);
+static void syscall_close_handler(uint32_t* args);
 
 static uint32_t get_user_uint32(const uint32_t* addr);
 
@@ -68,7 +69,9 @@ static void syscall_handler(struct intr_frame* f) {
     case SYS_FILESIZE: f->eax = syscall_filesize_handler(args); break;
     case SYS_READ: f->eax = syscall_read_handler(args); break;
     case SYS_WRITE: f->eax = syscall_write_handler(args); break;
-    case SYS_SEEK: syscall_seek_handler(args);
+    case SYS_SEEK: syscall_seek_handler(args); break;
+    case SYS_TELL: f->eax = syscall_tell_handler(args); break;
+    case SYS_CLOSE: syscall_close_handler(args); break;
     default: break;
   }
 }
@@ -307,7 +310,14 @@ static int syscall_tell_handler(uint32_t* args) {
   return proc_filesys_tell(fd);
 }
 
-
+/**
+ * @brief the handler of CLOSE syscall.
+ * @note syscall function prototype: lib/user/syscall.c: void close(int fd)
+ */
+static void syscall_close_handler(uint32_t* args) {
+  int fd = get_user_uint32(&args[1]);
+  proc_filesys_close(fd);
+}
 
 
 

@@ -9,7 +9,7 @@ typedef struct {
     struct lock lock;
     int opened_file_cnt;
     int next_fd;
-    struct list opened_files;
+    struct list opened_file_list;
 } opened_files_t;
 
 bool opened_files_init(opened_files_t* opened_files);
