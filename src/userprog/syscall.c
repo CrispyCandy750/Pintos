@@ -29,6 +29,7 @@ static void syscall_halt_handler(void);
 /* File Operation Syscalls */
 static bool syscall_create_handler(uint32_t* args);
 static int syscall_write_handler(uint32_t* args);
+static int syscall_read_handler(uint32_t* args);
 static int syscall_open_handler(uint32_t* args);
 static int syscall_filesize_handler(uint32_t* args);
 
@@ -65,42 +66,14 @@ static void syscall_handler(struct intr_frame* f) {
     case SYS_CREATE: f->eax = syscall_create_handler(args); break;
     case SYS_OPEN: f->eax = syscall_open_handler(args); break;
     case SYS_FILESIZE: f->eax = syscall_filesize_handler(args); break;
+    case SYS_READ: f->eax = syscall_read_handler(args); break;
     case SYS_WRITE: f->eax = syscall_write_handler(args); break;
     default: break;
   }
 }
 
-/**
- * @brief Reads a byte at user virtual address UADDR.
- * @param uaddr must be below PHYS_BASE.
- * @returns the byte value if successful, -1 if a segfault occurred.
- */
-static int get_user(const uint8_t *uaddr) {
-    int result;
-    asm ("movl $1f, %0; movzbl %1, %0; 1:"
-    : "=&a" (result) : "m" (*uaddr));
-    return result;
-} 
-
-/**
- * @brief Writes BYTE to user address UDST.
- * @param udst must be below PHYS_BASE.
- * @returns true if successful, false if a segfault occurred.
- */
-UNUSED static bool put_user(uint8_t *udst, uint8_t byte) {
-    int error_code;
-    asm ("movl $1f, %0; movb %b2, %1; 1:"
-    : "=&a" (error_code), "=m" (*udst) : "q" (byte));
-    return error_code != -1;
-}
-
-/**
- * @returns Returns the byte from the user space, -1 if the addr is illegal.
- */
-static int get_user_byte(const uint8_t* addr) {
-  if (addr == NULL || !is_user_vaddr(addr)) return -1;
-  return get_user(addr);
-}
+static int get_user_byte(const uint8_t* addr);
+static bool put_user_byte(uint8_t* addr, uint8_t byte);
 
 /**
  * @returns the uint32 from the user space
@@ -146,6 +119,17 @@ static char* copy_user_str(const char* ubuffer) {
   kbuffer[len] = 0;
 
   return kbuffer;
+}
+
+/**
+ * @brief copy the content in ksrc to the udest.
+ * @returns true if the copy is successful, false otherwise.
+ */
+static bool copy_to_user(uint8_t *udest, const uint8_t *ksrc, unsigned size) {
+  for (unsigned i = 0; i < size; i++)
+    if (!put_user_byte(&udest[i], ksrc[i]))
+      return false;
+  return true;
 }
 
 /* Copy the char from the user space. */
@@ -285,4 +269,97 @@ static int syscall_open_handler(uint32_t* args) {
 static int syscall_filesize_handler(uint32_t* args) {
   int fd = get_user_uint32(&args[1]);
   return proc_filesys_filesize(fd);
+}
+
+/**
+ * @brief the handler of READ syscall.
+ * @note syscall function prototype: lib/user/syscall.c: int read(int fd, void* buffer, unsigned size)
+ */
+static int syscall_read_handler(uint32_t* args) {
+
+  unsigned size = get_user_uint32(&args[3]);
+  if (size == 0) return 0;
+
+  int fd = get_user_uint32(&args[1]);
+  
+  char* ubuffer = (char*) get_user_uint32(&args[2]);
+  if (ubuffer == NULL) syscall_exit_handler(EXEC_FAILURE);
+
+  char* kbuffer = (char*) malloc (sizeof(char) * size);
+  if (kbuffer == NULL) return -1;
+
+  int read_size = proc_filesys_read(fd, kbuffer, size);
+  if (read_size > 0) {
+    if (!copy_to_user((uint8_t*) ubuffer, (uint8_t*) kbuffer, read_size)) {
+      free(kbuffer);
+      syscall_exit_handler(EXEC_FAILURE);
+    }
+  }
+
+  free(kbuffer);
+  return read_size;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/**
+ * @brief Reads a byte at user virtual address UADDR.
+ * @param uaddr must be below PHYS_BASE.
+ * @returns the byte value if successful, -1 if a segfault occurred.
+ */
+static int get_user(const uint8_t *uaddr) {
+    int result;
+    asm ("movl $1f, %0; movzbl %1, %0; 1:"
+    : "=&a" (result) : "m" (*uaddr));
+    return result;
+} 
+
+/**
+ * @brief Writes BYTE to user address UDST.
+ * @param udst must be below PHYS_BASE.
+ * @returns true if successful, false if a segfault occurred.
+ */
+static bool put_user(uint8_t *udst, uint8_t byte) {
+    int error_code;
+    asm ("movl $1f, %0; movb %b2, %1; 1:"
+    : "=&a" (error_code), "=m" (*udst) : "q" (byte));
+    return error_code != -1;
+}
+
+/**
+ * @returns the byte from the user space, -1 if the addr is illegal.
+ */
+static int get_user_byte(const uint8_t* addr) {
+  if (addr == NULL || !is_user_vaddr(addr)) return -1;
+  return get_user(addr);
+}
+
+/**
+ * @brief Writes BYTE to user address UDST.
+ * @returns true if successful, false if a segfault occurred.
+ */
+static bool put_user_byte(uint8_t* addr, uint8_t byte) {
+  if (addr == NULL || !is_user_vaddr(addr)) return false;
+  return put_user(addr, byte);
 }

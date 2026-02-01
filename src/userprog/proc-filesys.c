@@ -4,6 +4,7 @@
 #include "filesys/file.h"
 #include "threads/thread.h"
 #include "threads/malloc.h"
+#include "devices/input.h"
 
 #include <stdio.h>
 
@@ -114,7 +115,18 @@ int proc_filesys_filesize(int fd) {
  * @returns the number of bytes actually read (0 at end of file), or -1 if the file could not be read (due to a condition other than end of file, such as `fd` not corresponding to an entry in the file descriptor table). `STDIN_FILENO` reads from the keyboard using the `input_getc` function in `devices/input.c`.
  */
 int proc_filesys_read(int fd, void *buffer, unsigned size) {
-    return 0;
+    int read_size;
+    if (fd == STDOUT_FILENO) {
+        read_size = -1;
+    } else if (fd == STDIN_FILENO) {
+        *((uint8_t*)buffer) = input_getc();
+        read_size = 1;
+    } else {
+        struct file *file = look_up_opened_file(fd);
+        if (file == NULL) return -1;
+        read_size = file_read(file, buffer, size);
+    }
+    return read_size;
 }
 
 /**
@@ -150,7 +162,7 @@ void proc_filesys_seek(int fd, unsigned position) {
  * @note If the operation is unsuccessful, it can either exit with -1 or it can just fail silently.
  */
 int proc_filesys_tell(int fd) {
-
+    return 0;
 }
 
 /**
@@ -158,7 +170,7 @@ int proc_filesys_tell(int fd) {
  * @note If the operation is unsuccessful, it can either exit with -1 or it can just fail silently.
  */
 void proc_filesys_close(int fd) {
-
+    return;
 }
 
 /**
