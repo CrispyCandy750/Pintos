@@ -33,8 +33,6 @@ static int syscall_read_handler(uint32_t* args);
 static int syscall_open_handler(uint32_t* args);
 static int syscall_filesize_handler(uint32_t* args);
 
-static bool copy_from_user_space(uint8_t* dest, const uint8_t* src, size_t max_size);
-
 static uint32_t get_user_uint32(const uint32_t* addr);
 
 void syscall_init(void) { intr_register_int(0x30, 3, INTR_ON, syscall_handler, "syscall"); }
@@ -132,21 +130,21 @@ static bool copy_to_user(uint8_t *udest, const uint8_t *ksrc, unsigned size) {
   return true;
 }
 
-/* Copy the char from the user space. */
-static bool copy_from_user_space(uint8_t* dest, const uint8_t* src, size_t max_size) {
-  if (dest == NULL || src == NULL)
-    return false;
-  const uint8_t* s = src;
-  uint8_t *d = dest;
-  int user_byte;
-  size_t i = 0;
-  do {
-    user_byte = get_user_byte(s++);
-    if (user_byte == -1) return false;
-    *(d++) = (char) user_byte;
-  } while ((uint8_t) user_byte != '\0' && (++i) < max_size);
-  return true;
-}
+// /* Copy the char from the user space. */
+// static bool copy_from_user_space(uint8_t* dest, const uint8_t* src, size_t max_size) {
+//   if (dest == NULL || src == NULL)
+//     return false;
+//   const uint8_t* s = src;
+//   uint8_t *d = dest;
+//   int user_byte;
+//   size_t i = 0;
+//   do {
+//     user_byte = get_user_byte(s++);
+//     if (user_byte == -1) return false;
+//     *(d++) = (char) user_byte;
+//   } while ((uint8_t) user_byte != '\0' && (++i) < max_size);
+//   return true;
+// }
 
 /**
  * @brief the handler of EXEC syscall.
@@ -214,22 +212,25 @@ static void syscall_halt_handler(void) {
 }
 
 
-/* Process the WRITE syscall. */
+/**
+ * @brief the handler of EXIT syscall.
+ * @note syscall function prototype: lib/user/syscall.c: int write(int fd, const void* buffer, unsigned size)
+ */
 static int syscall_write_handler(uint32_t* args) {
-  int fd = (int) get_user_uint32(&args[1]);
-  const uint8_t* ubuffer = (const uint8_t*) get_user_uint32(&args[2]);
-  unsigned size = (unsigned) get_user_uint32(&args[3]);
 
-  void* kbuffer = (void*) malloc (size + 1);
-  if (!copy_from_user_space(kbuffer, ubuffer, size)) {
-    free(kbuffer);
+  unsigned size = (unsigned) get_user_uint32(&args[3]);
+  if (size == 0) return 0;
+
+  int fd = (int) get_user_uint32(&args[1]);
+  const char* ubuffer = (char*) get_user_uint32(&args[2]);
+
+  char* kbuffer = copy_user_str(ubuffer);
+  if (kbuffer == NULL)
     syscall_exit_handler(EXEC_FAILURE);
-  }
-  ((char*)kbuffer)[size] = '\0';
   
-  int retval = proc_filesys_write(fd, kbuffer, size);
+  int write_size = proc_filesys_write(fd, kbuffer, size);
   free(kbuffer);
-  return retval;
+  return write_size;
 }
 
 /**

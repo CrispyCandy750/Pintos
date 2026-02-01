@@ -7,6 +7,7 @@
 #include "devices/input.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #define MAX_OPENED_FILES 128
 #define MIN_USER_FD 2 // 0 and 1 is occupied.
@@ -134,19 +135,21 @@ int proc_filesys_read(int fd, void *buffer, unsigned size) {
  * @returns the number of bytes actually written, which may be less than `size` if some bytes could not be written. Returns `-1` if `fd` does not correspond to an entry in the file descriptor table.
  * 
  * @note Writing past end-of-file would normally extend the file, but file growth is not implemented by the basic file system. The expected behavior is to write as many bytes as possible up to end-of-file and return the actual number written, or 0 if no bytes could be written at all.
- * File descriptor 1 writes to the console. Your code to write to the console should write all of `buffer` in one call to the `putbuf` function `lib/kernel/console.c`, at least as long as size is not bigger than a few hundred bytes. It is reasonable to break up larger buffers. Otherwise, lines of text output by different processes may end up interleaved on the console, confusing both human readers and our autograder.
+ * 
+ * @note File descriptor 1 writes to the console. Your code to write to the console should write all of `buffer` in one call to the `putbuf` function `lib/kernel/console.c`, at least as long as size is not bigger than a few hundred bytes. It is reasonable to break up larger buffers. Otherwise, lines of text output by different processes may end up interleaved on the console, confusing both human readers and our autograder.
  */
 int proc_filesys_write(int fd, const void *buffer, unsigned size) {
-    int write_size;
     if (fd == STDOUT_FILENO) {
-        putbuf(buffer, size);
+        int len = strlen(buffer);
+        putbuf(buffer, len);
+        return len;
     } else if (fd == STDIN_FILENO) {
         return -1;
     } else {
-        
+        struct file *file = look_up_opened_file(fd);
+        if (file == NULL) return -1;
+        return file_write(file, buffer, size);
     }
-    
-    return 0;
 }
 
 /**
