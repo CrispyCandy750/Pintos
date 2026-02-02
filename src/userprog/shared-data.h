@@ -27,8 +27,8 @@ bool try_to_free_shared_data(shared_data_t* shared_data);
 void inc_ref_cnt(shared_data_t* shared_data);
 
 shared_data_t* new_shared_data(void* data, int initial_ref_cnt);
-bool list_add_shared_data(struct list list, int id, shared_data_t *shared_data);
-shared_data_t* list_get_shared_data(struct list list, int id);
-shared_data_t* list_remove_shared_data(struct list list, int id);
+bool list_add_shared_data(struct list *list, int id, shared_data_t *shared_data);
+shared_data_t* list_get_shared_data(struct list *list, int id);
+shared_data_t* list_remove_shared_data(struct list *list, int id);
 
 #endif /* shared-data.h */

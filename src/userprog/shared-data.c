@@ -4,6 +4,8 @@
 
 static shared_data_list_elem_t* new_shared_data_list_elem(int id, shared_data_t *shared_data);
 static shared_data_list_elem_t* list_get_shared_data_list_elem(struct list *list, int id);
+static list_less_func list_less_shared_data_list_elem;
+static bool less_shared_data_list_elem(const shared_data_list_elem_t *a, const shared_data_list_elem_t *b);
 
 bool shared_data_init(shared_data_t* shared_data, int id, void* data, int initial_ref_cnt) {
     shared_data->id = id;
@@ -47,7 +49,7 @@ void inc_ref_cnt(shared_data_t* shared_data) {
     lock_release(&shared_data->lock);
 }
 
-shared_data_t* new_shared_data(void* data, int initial_ref_cnt) {
+UNUSED shared_data_t* new_shared_data(void* data, int initial_ref_cnt) {
     shared_data_t* shared_data = (shared_data_t*) malloc (sizeof (shared_data_t));
     if (shared_data == NULL) return NULL;
     if (!shared_data_init(shared_data, 0, data, initial_ref_cnt)) {
@@ -61,7 +63,7 @@ shared_data_t* new_shared_data(void* data, int initial_ref_cnt) {
  * @brief encapsulate the shared_data with id and add it in the list in the order or id.
  * @return true if add successfully, false otherwise.
  */
-bool list_add_shared_data(struct list *list, int id, shared_data_t *shared_data) {
+UNUSED bool list_add_shared_data(struct list *list, int id, shared_data_t *shared_data) {
     if (list == NULL) return false;
 
     shared_data_list_elem_t* shared_data_list_elem = new_shared_data_list_elem(id, shared_data);
@@ -71,13 +73,13 @@ bool list_add_shared_data(struct list *list, int id, shared_data_t *shared_data)
     return true;
 }
 
-shared_data_t* list_get_shared_data(struct list *list, int id) {
+UNUSED shared_data_t* list_get_shared_data(struct list *list, int id) {
     shared_data_list_elem_t *shared_data_list_elem = list_get_shared_data_list_elem(list, id);
     if (shared_data_list_elem == NULL) return NULL;
     return shared_data_list_elem->shared_data;
 }
 
-shared_data_t* list_remove_shared_data(struct list *list, int id) {
+UNUSED shared_data_t* list_remove_shared_data(struct list *list, int id) {
     shared_data_list_elem_t *shared_data_list_elem = list_get_shared_data_list_elem(list, id);
     if (shared_data_list_elem == NULL) return NULL;
     shared_data_t* shared_data = shared_data_list_elem->shared_data;
@@ -155,7 +157,7 @@ static shared_data_list_elem_t* list_get_shared_data_list_elem(struct list *list
     ASSERT(list != NULL);
     struct list_elem *e;
     shared_data_list_elem_t *shared_data_list_elem;
-    for (e = list_begin(list); e = list_end(list); e = list_next(e)) {
+    for (e = list_begin(list); e != list_end(list); e = list_next(e)) {
         shared_data_list_elem = list_entry(e, shared_data_list_elem_t, elem);
         if (shared_data_list_elem->id == id) {
             return shared_data_list_elem;
