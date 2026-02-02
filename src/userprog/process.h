@@ -31,6 +31,7 @@ struct process {
   struct thread* main_thread; /* Pointer to main thread */
   struct list child_status_list;  /* The exit status of child processes. */
   opened_files_t *opened_files; /* Opened files. */
+  struct file* process_file; /* The file corresponding to the process. */
 };
 
 // void process_init(struct process** pcb);

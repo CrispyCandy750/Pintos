@@ -35,6 +35,7 @@ static int syscall_filesize_handler(uint32_t* args);
 static void syscall_seek_handler(uint32_t* args);
 static int syscall_tell_handler(uint32_t* args);
 static void syscall_close_handler(uint32_t* args);
+static bool syscall_remove_handler(uint32_t* args);
 
 static uint32_t get_user_uint32(const uint32_t* addr);
 
@@ -72,6 +73,7 @@ static void syscall_handler(struct intr_frame* f) {
     case SYS_SEEK: syscall_seek_handler(args); break;
     case SYS_TELL: f->eax = syscall_tell_handler(args); break;
     case SYS_CLOSE: syscall_close_handler(args); break;
+    case SYS_REMOVE: f->eax = syscall_remove_handler(args); break;
     default: break;
   }
 }
@@ -319,7 +321,19 @@ static void syscall_close_handler(uint32_t* args) {
   proc_filesys_close(fd);
 }
 
-
+/**
+ * @brief the handler of REMOVE syscall.
+ * @note syscall function prototype: lib/user/syscall.c: bool remove(const char* file)
+ */
+static bool syscall_remove_handler(uint32_t* args) {
+  const char* ufile_name = (char*) get_user_uint32(&args[1]);
+  char* kfile_name = copy_user_str(ufile_name);
+  if (kfile_name == NULL)
+    syscall_exit_handler(EXEC_FAILURE);
+  bool remove_status = proc_filesys_remove(kfile_name);
+  free(kfile_name);
+  return remove_status;
+}
 
 
 

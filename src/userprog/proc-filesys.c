@@ -18,14 +18,27 @@ typedef struct {
     struct list_elem elem;
 } opened_file_elem_t;
 
+static struct lock read_write_lock;
+
 static bool opened_file_elem_init(opened_file_elem_t *opened_file_elem, int fd, struct file *file) {
     if (opened_file_elem == NULL) return false;
     shared_data_t *shared_file = (shared_data_t*) malloc (sizeof (shared_data_t));
     if (shared_file == NULL) return false;
-    shared_data_init(shared_file, 0, file, 1, true);
+    shared_data_init(shared_file, 0, file, 1);
     opened_file_elem->fd = fd;
     opened_file_elem->shared_file = shared_file;
     return true;
+}
+
+static void try_to_free_shared_file(shared_data_t *shared_file) {
+    struct file *file = (struct file*)shared_file->data;
+    if (try_to_free_shared_data(shared_file))
+        file_close(file);
+}
+
+static void free_opened_file_elem(opened_file_elem_t *opened_file_elem) {
+    try_to_free_shared_file(opened_file_elem->shared_file);
+    free(opened_file_elem);
 }
 
 bool opened_files_init(opened_files_t* opened_files) {
@@ -37,18 +50,27 @@ bool opened_files_init(opened_files_t* opened_files) {
     return true;
 }
 
-/**
- * TODO: 这里应该将所有的文件都给close, 因此这里并不是调用所有的文件，而是一个一个吧？
- */
-void free_opened_files(opened_files_t* opened_files UNUSED) {
-    return;
-}
-
 static int opened_files_num(void);
 static int add_opened_file(struct file *file);
 static struct file* look_up_opened_file(int fd);
 static opened_file_elem_t* look_up_opened_file_elem(int fd);
 static void remove_opened_file_elem(opened_file_elem_t* opened_file_elem);
+static void close_all_opened_file(opened_files_t* opened_files);
+
+/**
+ * @brief close all opened files of current process and free the opened_files.
+ */
+void free_opened_files(opened_files_t* opened_files) {
+    if (opened_files == NULL) return;
+    close_all_opened_file(opened_files);
+    free(opened_files);
+    return;
+}
+
+
+void proc_filesys_init(void) {
+    lock_init(&read_write_lock);
+}
 
 /**
  * @brief Creates a new file called `file` initially `initial_size` bytes in size. 
@@ -65,8 +87,8 @@ bool proc_filesys_create(const char *file, unsigned initial_size) {
  * @note A file may be removed regardless of whether it is open or closed, and removing an open file does not close it. 
  * @details When a file is removed any process which has a file descriptor for that file may continue to use that descriptor. This means that they can read and write from the file. The file will not have a name, and no other processes will be able to open it, but it will continue to exist until all file descriptors referring to the file are closed or the machine shuts down.
  */
-bool proc_filesys_remove(const char *file UNUSED) {
-    return true;
+bool proc_filesys_remove(const char *file) {
+    return filesys_remove(file);
 }
 
 /**
@@ -114,7 +136,9 @@ int proc_filesys_read(int fd, void *buffer, unsigned size) {
     } else {
         struct file *file = look_up_opened_file(fd);
         if (file == NULL) return -1;
+        lock_acquire(&read_write_lock);
         read_size = file_read(file, buffer, size);
+        lock_release(&read_write_lock);
     }
     return read_size;
 }
@@ -137,7 +161,9 @@ int proc_filesys_write(int fd, const void *buffer, unsigned size) {
     } else {
         struct file *file = look_up_opened_file(fd);
         if (file == NULL) return -1;
+        lock_acquire(&read_write_lock);
         return file_write(file, buffer, size);
+        lock_release(&read_write_lock);
     }
 }
 
@@ -270,9 +296,25 @@ static void remove_opened_file_elem(opened_file_elem_t* opened_file_elem) {
 
     lock_acquire(&opened_files->lock);
     list_remove(&opened_file_elem->elem);
-    try_to_free_shared_data(opened_file_elem->shared_file);
     opened_files->opened_file_cnt--;
     lock_release(&opened_files->lock);
 
-    free(opened_file_elem);
+    free_opened_file_elem(opened_file_elem);
+}
+
+
+/**
+ * @brief clear all opened files of current process.
+ */
+static void close_all_opened_file(opened_files_t* opened_files) {
+    struct list *opened_files_list = &opened_files->opened_file_list;
+    struct list_elem *e = list_begin(opened_files_list), *next_e = NULL;
+    opened_file_elem_t* opened_file_elem = NULL;
+    while (e != list_end(opened_files_list)) {
+        next_e = list_next(e);
+        opened_file_elem = list_entry(e, opened_file_elem_t, elem);
+        remove_opened_file_elem(opened_file_elem);
+        e = next_e;
+    }
+    return;
 }

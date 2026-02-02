@@ -12,6 +12,8 @@ typedef struct {
     struct list opened_file_list;
 } opened_files_t;
 
+void proc_filesys_init(void);
+
 bool opened_files_init(opened_files_t* opened_files);
 void free_opened_files(opened_files_t* opened_files);
 

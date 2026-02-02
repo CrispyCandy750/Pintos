@@ -35,6 +35,10 @@ typedef struct {
 
 static thread_func start_process NO_RETURN;
 static thread_func start_pthread NO_RETURN;
+static thread_func copy_process NO_RETURN;
+
+static struct lock deny_file_write_lock;
+
 static bool load(const char* file_name, void (**eip)(void), void** esp);
 static bool copy_user_addr_space(uint32_t* parent_pd);
 static argv_t* split_command_line(const char* command_line);
@@ -62,7 +66,7 @@ static bool process_exec_aux_init(process_exec_aux_t* process_exec_aux, argv_t* 
   
   shared_data_t* load_status = (shared_data_t*) malloc (sizeof (shared_data_t));
   if (load_status == NULL) return false;
-  shared_data_init(load_status, 0, NULL, 2, false);
+  shared_data_init(load_status, 0, NULL, 2);
   process_exec_aux->load_status = load_status;
 
   shared_data_t* exit_status = (shared_data_t*) malloc (sizeof (shared_data_t));
@@ -70,7 +74,7 @@ static bool process_exec_aux_init(process_exec_aux_t* process_exec_aux, argv_t* 
     free(load_status);
     return false;
   }
-  shared_data_init(exit_status, 0, NULL, 2, false);
+  shared_data_init(exit_status, 0, NULL, 2);
   process_exec_aux->exit_status = exit_status;
 
   return true;
@@ -112,6 +116,8 @@ void userprog_init(void) {
   ASSERT(success);
 
   process_init(t->pcb);
+
+  lock_init(&deny_file_write_lock);
 }
 
 bool process_init(struct process* pcb) {
@@ -125,6 +131,7 @@ bool process_init(struct process* pcb) {
   }
   pcb->opened_files = opened_files;
 
+  pcb->process_file = NULL;
   pcb->pagedir = NULL;
   list_init(&pcb->child_status_list);
   return true;
@@ -143,6 +150,15 @@ static void free_all_child_status(struct list *child_status_list) {
 void free_process(struct process* pcb) {
   if (pcb == NULL) return;
   free_all_child_status(&pcb->child_status_list);
+  free_opened_files(pcb->opened_files);
+
+  if (pcb->process_file != NULL) {
+    lock_acquire(&deny_file_write_lock);
+    file_allow_write(pcb->process_file);
+    lock_release(&deny_file_write_lock);
+    file_close(pcb->process_file);
+  }
+
   free(pcb);
 }
 
@@ -393,7 +409,6 @@ void process_exit(void) {
   struct process* pcb_to_free = cur->pcb;
   cur->pcb = NULL;
   free_process(pcb_to_free);
-  // free(pcb_to_free);
 
   thread_exit();
 }
@@ -431,7 +446,7 @@ static bool process_fork_aux_init(process_fork_aux_t* process_fork_aux, struct i
   
   shared_data_t* fork_status = (shared_data_t*) malloc (sizeof (shared_data_t));
   if (fork_status == NULL) return false;
-  shared_data_init(fork_status, 0, NULL, 2, false);
+  shared_data_init(fork_status, 0, NULL, 2);
   process_fork_aux->fork_status = fork_status;
 
   shared_data_t* exit_status = (shared_data_t*) malloc (sizeof (shared_data_t));
@@ -439,7 +454,7 @@ static bool process_fork_aux_init(process_fork_aux_t* process_fork_aux, struct i
     free(fork_status);
     return false;
   }
-  shared_data_init(exit_status, 0, NULL, 2, false);
+  shared_data_init(exit_status, 0, NULL, 2);
   process_fork_aux->exit_status = exit_status;
 
   return true;
@@ -485,6 +500,15 @@ UNUSED static void copy_process(void* process_fork_aux_) {
     memcpy(&if_, parent_frame, sizeof if_);
     if_.eax = 0;  // fork() of child process returns 0;
     success = copy_user_addr_space(parent_pd);
+
+    /* Deny the process being writen. */
+    struct file* process_file = filesys_open(t->pcb->process_name);
+    if (process_file != NULL) {
+      file_deny_write(process_file);
+      t->pcb->process_file = process_file;
+    } else {
+      success = false;
+    }
   }
 
   /* Handle failure with succesful PCB malloc. Must free the PCB */
@@ -628,6 +652,12 @@ bool load(const char* file_name, void (**eip)(void), void** esp) {
     goto done;
   }
 
+  /* Ensure that nobody can modify its executable on disk */
+  lock_acquire(&deny_file_write_lock);
+  file_deny_write(file);
+  lock_release(&deny_file_write_lock);
+  t->pcb->process_file = file;
+
   /* Read and verify executable header. */
   if (file_read(file, &ehdr, sizeof ehdr) != sizeof ehdr ||
       memcmp(ehdr.e_ident, "\177ELF\1\1\1", 7) || ehdr.e_type != 2 || ehdr.e_machine != 3 ||
@@ -697,7 +727,7 @@ bool load(const char* file_name, void (**eip)(void), void** esp) {
 
 done:
   /* We arrive here whether the load is successful or not. */
-  file_close(file);
+  // file_close(file);
   return success;
 }
 
