@@ -30,5 +30,6 @@ shared_data_t* new_shared_data(void* data, int initial_ref_cnt);
 bool list_add_shared_data(struct list *list, int id, shared_data_t *shared_data);
 shared_data_t* list_get_shared_data(struct list *list, int id);
 shared_data_t* list_remove_shared_data(struct list *list, int id);
+shared_data_t* list_remove_first_shared_data(struct list *list);
 
 #endif /* shared-data.h */
