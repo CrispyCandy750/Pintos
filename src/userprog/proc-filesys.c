@@ -18,28 +18,20 @@ typedef struct {
     struct list_elem elem;
 } opened_file_elem_t;
 
+typedef shared_data_t shared_file_t;
+
 static struct lock read_write_lock;
 
-static bool opened_file_elem_init(opened_file_elem_t *opened_file_elem, int fd, struct file *file) {
-    if (opened_file_elem == NULL) return false;
-    shared_data_t *shared_file = (shared_data_t*) malloc (sizeof (shared_data_t));
-    if (shared_file == NULL) return false;
-    shared_data_init(shared_file, 0, file, 1);
-    opened_file_elem->fd = fd;
-    opened_file_elem->shared_file = shared_file;
-    return true;
-}
-
-static void try_to_free_shared_file(shared_data_t *shared_file) {
-    struct file *file = (struct file*)shared_file->data;
-    if (try_to_free_shared_data(shared_file))
-        file_close(file);
-}
-
-static void free_opened_file_elem(opened_file_elem_t *opened_file_elem) {
-    try_to_free_shared_file(opened_file_elem->shared_file);
-    free(opened_file_elem);
-}
+static bool opened_file_elem_init(opened_file_elem_t *opened_file_elem, int fd, struct file *file);
+static void try_to_free_shared_file(shared_data_t *shared_file);
+static void free_opened_file_elem(opened_file_elem_t *opened_file_elem);
+static int opened_files_num(opened_files_t *opened_files);
+static int add_opened_file(opened_files_t *opened_files, int fd, struct file *file);
+static int allocate_fd(opened_files_t *opened_files);
+static struct file* look_up_opened_file(int fd);
+static opened_file_elem_t* look_up_opened_file_elem(int fd);
+static void remove_opened_file_elem(opened_file_elem_t* opened_file_elem);
+static void close_all_opened_file(opened_files_t* opened_files);
 
 bool opened_files_init(opened_files_t* opened_files) {
     if (opened_files == NULL) return false;
@@ -50,21 +42,13 @@ bool opened_files_init(opened_files_t* opened_files) {
     return true;
 }
 
-static int opened_files_num(opened_files_t *opened_files);
-static int add_opened_file(opened_files_t *opened_files, int fd, struct file *file);
-static int allocate_fd(opened_files_t *opened_files);
-static struct file* look_up_opened_file(int fd);
-static opened_file_elem_t* look_up_opened_file_elem(int fd);
-static void remove_opened_file_elem(opened_file_elem_t* opened_file_elem);
-static void close_all_opened_file(opened_files_t* opened_files);
-
 /**
  * @brief close all opened files of current process and free the opened_files.
  */
 void free_opened_files(opened_files_t* opened_files) {
-    if (opened_files == NULL) return;
-    close_all_opened_file(opened_files);
-    free(opened_files);
+    // if (opened_files == NULL) return;
+    // close_all_opened_file(opened_files);
+    // free(opened_files);
     return;
 }
 
@@ -111,7 +95,7 @@ int proc_filesys_open(const char *file_name) {
 
     int fd = add_opened_file(opened_files, allocate_fd(opened_files), file);
     if (fd == -1)  
-        free(file);
+        file_close(file);
 
     return fd;
 }
@@ -237,21 +221,19 @@ static void add_opened_file_elem(opened_files_t *opened_files, opened_file_elem_
 
 /**
  * @brief add the opened file into the list of current process.
- * @returns the fd of the 
+ * @returns the fd of the file if add successfully, -1 otherwise.
  */
 static int add_opened_file(opened_files_t *opened_files, int fd, struct file *file) {
     if (opened_files == NULL || file == NULL) return -1;
     if (fd < MIN_USER_FD) return -1;
 
-    opened_file_elem_t *opened_file_elem = (opened_file_elem_t*) malloc (sizeof (opened_file_elem_t));
-    if (opened_file_elem == NULL) return -1;
-
-    if (!opened_file_elem_init(opened_file_elem, fd, file)) {
-        free(opened_file_elem);
+    shared_file_t *shared_file = new_shared_data(file, 1);
+    if (shared_file == NULL) return -1;
+    if (!list_add_shared_data(&opened_files->opened_file_list, fd, shared_file)) {
+        free(shared_file);
         return -1;
     }
 
-    add_opened_file_elem(opened_files, opened_file_elem);
     return fd;
 }
 
@@ -318,4 +300,29 @@ static void close_all_opened_file(opened_files_t* opened_files) {
         e = next_e;
     }
     return;
+}
+
+
+
+/* ------------------------------- static method ---------------------------------- */
+
+static bool opened_file_elem_init(opened_file_elem_t *opened_file_elem, int fd, struct file *file) {
+    if (opened_file_elem == NULL) return false;
+    shared_data_t *shared_file = (shared_data_t*) malloc (sizeof (shared_data_t));
+    if (shared_file == NULL) return false;
+    shared_data_init(shared_file, 0, file, 1);
+    opened_file_elem->fd = fd;
+    opened_file_elem->shared_file = shared_file;
+    return true;
+}
+
+static void try_to_free_shared_file(shared_data_t *shared_file) {
+    struct file *file = (struct file*)shared_file->data;
+    if (try_to_free_shared_data(shared_file))
+        file_close(file);
+}
+
+static void free_opened_file_elem(opened_file_elem_t *opened_file_elem) {
+    try_to_free_shared_file(opened_file_elem->shared_file);
+    free(opened_file_elem);
 }
