@@ -50,8 +50,9 @@ bool opened_files_init(opened_files_t* opened_files) {
     return true;
 }
 
-static int opened_files_num(void);
-static int add_opened_file(struct file *file);
+static int opened_files_num(opened_files_t *opened_files);
+static int add_opened_file(opened_files_t *opened_files, int fd, struct file *file);
+static int allocate_fd(opened_files_t *opened_files);
 static struct file* look_up_opened_file(int fd);
 static opened_file_elem_t* look_up_opened_file_elem(int fd);
 static void remove_opened_file_elem(opened_file_elem_t* opened_file_elem);
@@ -102,11 +103,13 @@ bool proc_filesys_remove(const char *file) {
  */
 int proc_filesys_open(const char *file_name) {
 
-    if (opened_files_num() >= MAX_OPENED_FILES) return -1;
+    opened_files_t *opened_files = thread_current()->pcb->opened_files;
+
+    if (opened_files_num(opened_files) >= MAX_OPENED_FILES) return -1;
     struct file *file = filesys_open(file_name);
     if (file == NULL) return -1;
 
-    int fd = add_opened_file(file);
+    int fd = add_opened_file(opened_files, allocate_fd(opened_files), file);
     if (fd == -1)  
         free(file);
 
@@ -201,9 +204,9 @@ void proc_filesys_close(int fd) {
 /**
  * @brief Allocates a new file descriptor.
  */
-static int allocate_fd(void) {
+static int allocate_fd(opened_files_t *opened_files) {
+    if (opened_files == NULL) return -1;
     int new_fd;
-    opened_files_t *opened_files = thread_current()->pcb->opened_files;
     lock_acquire(&opened_files->lock);
     new_fd = opened_files->next_fd++;
     lock_release(&opened_files->lock);
@@ -213,9 +216,9 @@ static int allocate_fd(void) {
 /**
  * @returns the number of opened files of current process.
  */
-static int opened_files_num(void) {
+static int opened_files_num(opened_files_t *opened_files) {
+    ASSERT(opened_files != NULL);
     int opened_files_cnt;
-    opened_files_t *opened_files = thread_current()->pcb->opened_files;
     lock_acquire(&opened_files->lock);
     opened_files_cnt = opened_files->opened_file_cnt;
     lock_release(&opened_files->lock);
@@ -225,8 +228,7 @@ static int opened_files_num(void) {
 /**
  * @brief add the opened file into the list of current process.
  */
-static void add_opened_file_elem(opened_file_elem_t* opened_file_elem) {
-    opened_files_t *opened_files = thread_current()->pcb->opened_files;
+static void add_opened_file_elem(opened_files_t *opened_files, opened_file_elem_t* opened_file_elem) {
     lock_acquire(&opened_files->lock);
     list_push_back(&opened_files->opened_file_list, &opened_file_elem->elem);
     opened_files->opened_file_cnt++;
@@ -237,11 +239,10 @@ static void add_opened_file_elem(opened_file_elem_t* opened_file_elem) {
  * @brief add the opened file into the list of current process.
  * @returns the fd of the 
  */
-static int add_opened_file(struct file *file) {
-    if (file == NULL) return -1;
-
-    int fd = allocate_fd();
+static int add_opened_file(opened_files_t *opened_files, int fd, struct file *file) {
+    if (opened_files == NULL || file == NULL) return -1;
     if (fd < MIN_USER_FD) return -1;
+
     opened_file_elem_t *opened_file_elem = (opened_file_elem_t*) malloc (sizeof (opened_file_elem_t));
     if (opened_file_elem == NULL) return -1;
 
@@ -250,7 +251,7 @@ static int add_opened_file(struct file *file) {
         return -1;
     }
 
-    add_opened_file_elem(opened_file_elem);
+    add_opened_file_elem(opened_files, opened_file_elem);
     return fd;
 }
 
