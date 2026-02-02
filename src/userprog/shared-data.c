@@ -2,6 +2,8 @@
 #include "threads/malloc.h"
 #include <stdlib.h>
 
+static shared_data_list_elem_t* new_shared_data_list_elem(int id, shared_data_t *shared_data);
+static shared_data_list_elem_t* list_get_shared_data_list_elem(struct list *list, int id);
 
 bool shared_data_init(shared_data_t* shared_data, int id, void* data, int initial_ref_cnt) {
     shared_data->id = id;
@@ -43,4 +45,123 @@ void inc_ref_cnt(shared_data_t* shared_data) {
     lock_acquire(&shared_data->lock);
     shared_data->ref_cnt++;
     lock_release(&shared_data->lock);
+}
+
+shared_data_t* new_shared_data(void* data, int initial_ref_cnt) {
+    shared_data_t* shared_data = (shared_data_t*) malloc (sizeof (shared_data_t));
+    if (shared_data == NULL) return NULL;
+    if (!shared_data_init(shared_data, 0, data, initial_ref_cnt)) {
+        free(shared_data);
+        return NULL;
+    }
+    return shared_data;
+}
+
+/**
+ * @brief encapsulate the shared_data with id and add it in the list in the order or id.
+ * @return true if add successfully, false otherwise.
+ */
+bool list_add_shared_data(struct list *list, int id, shared_data_t *shared_data) {
+    if (list == NULL) return false;
+
+    shared_data_list_elem_t* shared_data_list_elem = new_shared_data_list_elem(id, shared_data);
+    if (shared_data_list_elem == NULL) return false;
+
+    list_insert_ordered(list, &shared_data_list_elem->elem, list_less_shared_data_list_elem, less_shared_data_list_elem);
+    return true;
+}
+
+shared_data_t* list_get_shared_data(struct list *list, int id) {
+    shared_data_list_elem_t *shared_data_list_elem = list_get_shared_data_list_elem(list, id);
+    if (shared_data_list_elem == NULL) return NULL;
+    return shared_data_list_elem->shared_data;
+}
+
+shared_data_t* list_remove_shared_data(struct list *list, int id) {
+    shared_data_list_elem_t *shared_data_list_elem = list_get_shared_data_list_elem(list, id);
+    if (shared_data_list_elem == NULL) return NULL;
+    shared_data_t* shared_data = shared_data_list_elem->shared_data;
+    list_remove(&shared_data_list_elem->elem);
+    free(shared_data_list_elem);
+    return shared_data;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* ---------------- static method ---------------- */
+
+/**
+ * @brief Initialize the shared_data_list_elem.
+ */
+static bool shared_data_list_elem_init(shared_data_list_elem_t* shared_data_list_elem, int id, shared_data_t *shared_data) {
+    if (shared_data_list_elem == NULL) return false;
+    shared_data_list_elem->id = id;
+    shared_data_list_elem->shared_data = shared_data;
+    return true;
+}
+
+static shared_data_list_elem_t* new_shared_data_list_elem(int id, shared_data_t *shared_data) {
+    shared_data_list_elem_t* shared_data_list_elem = (shared_data_list_elem_t*) malloc (sizeof(shared_data_list_elem_t));
+    if (shared_data_list_elem == NULL) return NULL;
+    shared_data_list_elem_init(shared_data_list_elem, id, shared_data);
+    return shared_data_list_elem;
+}
+
+/**
+ * @brief Compares a and b.
+ * @return true if A is less than B, or false if A is greater than or equal to B.
+ */
+static bool less_shared_data_list_elem(const shared_data_list_elem_t *a, const shared_data_list_elem_t *b) {
+    ASSERT(a != NULL);
+    ASSERT(b != NULL);
+    return a->id < b->id;
+}
+
+/**
+ * @brief Compares the value of two list elements A and B, given auxiliary data AUX.
+ * @returns true if A is less than B, or false if A is greater than or equal to B.
+ */
+bool list_less_shared_data_list_elem(const struct list_elem* a, const struct list_elem* b, void* aux) {
+    ASSERT(a != NULL);
+    ASSERT(b != NULL);
+    shared_data_list_elem_t* a_shared_data_list_elem = list_entry(a, shared_data_list_elem_t, elem);
+    shared_data_list_elem_t* b_shared_data_list_elem = list_entry(b, shared_data_list_elem_t, elem);
+    bool (*less)(const shared_data_list_elem_t *a, const shared_data_list_elem_t *b) = aux;
+    return less(a_shared_data_list_elem, b_shared_data_list_elem);
+}
+
+/**
+ * @brief look up the shared_data_list_elem by id.
+ */
+static shared_data_list_elem_t* list_get_shared_data_list_elem(struct list *list, int id) {
+    ASSERT(list != NULL);
+    struct list_elem *e;
+    shared_data_list_elem_t *shared_data_list_elem;
+    for (e = list_begin(list); e = list_end(list); e = list_next(e)) {
+        shared_data_list_elem = list_entry(e, shared_data_list_elem_t, elem);
+        if (shared_data_list_elem->id == id) {
+            return shared_data_list_elem;
+        } else if (shared_data_list_elem->id > id) {
+            return NULL;
+        }
+    }
+    return NULL;
 }

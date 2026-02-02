@@ -14,10 +14,21 @@ typedef struct shared_data {
    struct lock lock;
 } shared_data_t;
 
+typedef struct {
+   int id;
+   shared_data_t *shared_data;
+   struct list_elem elem;
+} shared_data_list_elem_t;
+
 bool shared_data_init(shared_data_t* shared_data, int id, void* data, int initial_ref_cnt);
 void* read_shared_data(shared_data_t* shared_data);
 void write_shared_data(shared_data_t* shared_data, void* data);
 bool try_to_free_shared_data(shared_data_t* shared_data);
 void inc_ref_cnt(shared_data_t* shared_data);
+
+shared_data_t* new_shared_data(void* data, int initial_ref_cnt);
+bool list_add_shared_data(struct list list, int id, shared_data_t *shared_data);
+shared_data_t* list_get_shared_data(struct list list, int id);
+shared_data_t* list_remove_shared_data(struct list list, int id);
 
 #endif /* shared-data.h */
