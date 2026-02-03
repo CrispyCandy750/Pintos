@@ -947,6 +947,7 @@ static bool copy_user_addr_space_helper(uint32_t* child_pd, uint32_t* parent_pd)
   if (child_pd == NULL || parent_pd == NULL) return false;
   uint8_t *upage;
   uint8_t *child_kpage, *parent_kpage;
+  size_t cpy_size;
 
   for (upage = 0x0; upage < (uint8_t*) PHYS_BASE; upage += PGSIZE) {
     parent_kpage = pagedir_get_page(parent_pd, upage);
@@ -955,7 +956,11 @@ static bool copy_user_addr_space_helper(uint32_t* child_pd, uint32_t* parent_pd)
     child_kpage = palloc_get_page(PAL_ZERO);
     if (child_kpage == NULL) return false;
 
-    memcpy(child_kpage, parent_kpage, PGSIZE);
+    cpy_size = ((uint8_t*) PHYS_BASE) - upage;
+    cpy_size = cpy_size > PGSIZE ? PGSIZE : cpy_size;
+
+    memcpy(child_kpage, parent_kpage, cpy_size);
+    
     install_page(upage, child_kpage, pagedir_is_writable(parent_pd, parent_kpage));
   }
 
