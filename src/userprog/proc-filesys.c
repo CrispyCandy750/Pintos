@@ -22,14 +22,16 @@ static int add_opened_file(opened_files_t *opened_files, int fd, struct file *fi
 static int allocate_fd(opened_files_t *opened_files);
 static struct file* look_up_opened_file(opened_files_t *opened_files, int fd);
 static void close_all_opened_file(opened_files_t* opened_files);
+static bool opened_files_init(opened_files_t* opened_files);
 
-bool opened_files_init(opened_files_t* opened_files) {
-    if (opened_files == NULL) return false;
-    lock_init(&opened_files->lock);
-    opened_files->opened_file_cnt = 0;
-    opened_files->next_fd = MIN_USER_FD; 
-    list_init(&opened_files->opened_file_list);
-    return true;
+opened_files_t* new_opened_files(void) {
+    opened_files_t* opened_files = (opened_files_t*) malloc (sizeof(opened_files_t));
+    if (opened_files == NULL) return NULL;
+    if (!opened_files_init(opened_files)) {
+        free(opened_files);
+        return NULL;
+    }
+    return opened_files;
 }
 
 /**
@@ -40,6 +42,23 @@ void free_opened_files(opened_files_t* opened_files) {
     close_all_opened_file(opened_files);
     free(opened_files);
     return;
+}
+
+
+/**
+ * @brief add the files in `old_opened_files` to `new_opened_files` and increase the ref_cnt of each shared_files
+ * @returns true if fork successfully, false otherwise.
+ */
+bool fork_opened_files(opened_files_t *new_opened_files, opened_files_t *old_opened_files) {
+    ASSERT(new_opened_files != NULL);
+    ASSERT(old_opened_files != NULL);
+    
+    if (!fork_shared_data_list(&new_opened_files->opened_file_list, &old_opened_files->opened_file_list))
+        return false;
+    new_opened_files->opened_file_cnt = old_opened_files->opened_file_cnt;
+    new_opened_files->next_fd = old_opened_files->next_fd;
+
+    return true;
 }
 
 
@@ -182,7 +201,7 @@ void proc_filesys_close(int fd) {
     try_to_free_shared_file(shared_file);
 }
 
-/* ------------------------------- static method ---------------------------------- */
+/* ------------------------------- static methods ---------------------------------- */
 
 static void try_to_free_shared_file(shared_file_t *shared_file) {
     struct file *file = (struct file*)shared_file->data;
@@ -256,4 +275,16 @@ static void close_all_opened_file(opened_files_t* opened_files) {
         lock_release(&opened_files->lock);
         try_to_free_shared_file(shared_file);
     }
+}
+
+/**
+ * @brief Initialize the opened_files.
+ */
+static bool opened_files_init(opened_files_t* opened_files) {
+    if (opened_files == NULL) return false;
+    lock_init(&opened_files->lock);
+    opened_files->opened_file_cnt = 0;
+    opened_files->next_fd = MIN_USER_FD; 
+    list_init(&opened_files->opened_file_list);
+    return true;
 }

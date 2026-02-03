@@ -14,8 +14,9 @@ typedef struct {
 
 void proc_filesys_init(void);
 
-bool opened_files_init(opened_files_t* opened_files);
+opened_files_t* new_opened_files(void);
 void free_opened_files(opened_files_t* opened_files);
+bool fork_opened_files(opened_files_t *new_opened_files, opened_files_t *old_opened_files);
 
 bool proc_filesys_create(const char *file, unsigned initial_size);
 bool proc_filesys_remove(const char *file);

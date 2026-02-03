@@ -7,15 +7,7 @@ static shared_data_list_elem_t* list_get_shared_data_list_elem(struct list *list
 static list_less_func list_less_shared_data_list_elem;
 static bool less_shared_data_list_elem(const shared_data_list_elem_t *a, const shared_data_list_elem_t *b);
 static shared_data_t* remove_shared_data_list_elem(shared_data_list_elem_t *shared_data_list_elem);
-
-bool shared_data_init(shared_data_t* shared_data, int id, void* data, int initial_ref_cnt) {
-    shared_data->id = id;
-    sema_init(&(shared_data->sema), 0);
-    shared_data->data = data;
-    shared_data->ref_cnt = initial_ref_cnt;
-    lock_init(&shared_data->lock);
-    return true;
-}
+static bool shared_data_init(shared_data_t* shared_data, void* data, int initial_ref_cnt);
 
 void* read_shared_data(shared_data_t* shared_data) {
     sema_down(&shared_data->sema);
@@ -43,7 +35,7 @@ bool try_to_free_shared_data(shared_data_t* shared_data) {
     return false;
 }
 
-void inc_ref_cnt(shared_data_t* shared_data) {
+void shared_data_inc_ref_cnt(shared_data_t* shared_data) {
     if (shared_data == NULL) return;
     lock_acquire(&shared_data->lock);
     shared_data->ref_cnt++;
@@ -53,7 +45,7 @@ void inc_ref_cnt(shared_data_t* shared_data) {
 shared_data_t* new_shared_data(void* data, int initial_ref_cnt) {
     shared_data_t* shared_data = (shared_data_t*) malloc (sizeof (shared_data_t));
     if (shared_data == NULL) return NULL;
-    if (!shared_data_init(shared_data, 0, data, initial_ref_cnt)) {
+    if (!shared_data_init(shared_data, data, initial_ref_cnt)) {
         free(shared_data);
         return NULL;
     }
@@ -82,11 +74,6 @@ shared_data_t* list_get_shared_data(struct list *list, int id) {
 
 shared_data_t* list_remove_shared_data(struct list *list, int id) {
     shared_data_list_elem_t *shared_data_list_elem = list_get_shared_data_list_elem(list, id);
-    // if (shared_data_list_elem == NULL) return NULL;
-    // shared_data_t* shared_data = shared_data_list_elem->shared_data;
-    // list_remove(&shared_data_list_elem->elem);
-    // free(shared_data_list_elem);
-    // return shared_data;
     return remove_shared_data_list_elem(shared_data_list_elem);
 }
 
@@ -94,6 +81,24 @@ shared_data_t* list_remove_first_shared_data(struct list *list) {
     if (list_empty(list)) return false;
     shared_data_list_elem_t *shared_data_list_elem = list_entry(list_begin(list), shared_data_list_elem_t, elem);
     return remove_shared_data_list_elem(shared_data_list_elem);
+}
+
+bool fork_shared_data_list(struct list *new_shared_data_list, struct list *old_shared_data_list) {
+    ASSERT(new_shared_data_list != NULL);
+    ASSERT(old_shared_data_list != NULL);
+    struct list_elem *e;
+    shared_data_list_elem_t *shared_data_list_elem;
+    shared_data_t *shared_data;
+
+    for(e = list_begin(old_shared_data_list); e != list_end(old_shared_data_list); e = list_next(e)) {
+        shared_data_list_elem = list_entry(e, shared_data_list_elem_t, elem);
+        shared_data = shared_data_list_elem->shared_data;
+        shared_data_inc_ref_cnt(shared_data);
+        if (!list_add_shared_data(new_shared_data_list, shared_data_list_elem->id, shared_data))
+            return false;
+    }
+
+    return true;
 }
 
 
@@ -186,4 +191,12 @@ static shared_data_t* remove_shared_data_list_elem(shared_data_list_elem_t *shar
     list_remove(&shared_data_list_elem->elem);
     free(shared_data_list_elem);
     return shared_data;
+}
+
+static bool shared_data_init(shared_data_t* shared_data, void* data, int initial_ref_cnt) {
+    sema_init(&(shared_data->sema), 0);
+    shared_data->data = data;
+    shared_data->ref_cnt = initial_ref_cnt;
+    lock_init(&shared_data->lock);
+    return true;
 }

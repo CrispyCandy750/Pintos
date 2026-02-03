@@ -34,9 +34,9 @@ struct process {
   struct file* process_file; /* The file corresponding to the process. */
 };
 
-// void process_init(struct process** pcb);
-bool process_init(struct process* pcb);
+// bool process_init(struct process* pcb, const char* process_name, struct file* process_file);
 void free_process(struct process* pcb);
+struct process* new_process(const char *process_name, struct file *process_file);
 
 void userprog_init(void);
 

@@ -33,6 +33,13 @@ typedef struct {
   shared_data_t *exit_status;
 } process_exec_aux_t;
 
+typedef struct {
+  shared_data_t* fork_status;
+  shared_data_t* exit_status;
+  struct intr_frame* parent_frame;
+  struct process *parent_pcb;
+} process_fork_aux_t;
+
 static thread_func start_process NO_RETURN;
 static thread_func start_pthread NO_RETURN;
 static thread_func copy_process NO_RETURN;
@@ -45,56 +52,18 @@ static argv_t* split_command_line(const char* command_line);
 static bool pass_the_args_for_start(argv_t* argv_, void **esp);
 bool setup_thread(void (**eip)(void), void** esp);
 
-/* Free the memory of argv. */
-static void free_argv_t(argv_t* argv) {
-  for (int i = 0; i < argv->argc; i++)
-    free(argv->argv[i]);
-  free(argv->argv);
-  free(argv);
-}
-
-/* Free the memory of process_exec_aux */
-static void free_process_exec_aux_t(process_exec_aux_t* process_exec_aux) {
-  if (process_exec_aux == NULL) return;
-  free_argv_t(process_exec_aux->argv_);
-  free(process_exec_aux);
-}
-
-static bool process_exec_aux_init(process_exec_aux_t* process_exec_aux, argv_t* argv) {
-  if (process_exec_aux == NULL) return false;
-  process_exec_aux->argv_ = argv;
-  
-  shared_data_t* load_status = (shared_data_t*) malloc (sizeof (shared_data_t));
-  if (load_status == NULL) return false;
-  shared_data_init(load_status, 0, NULL, 2);
-  process_exec_aux->load_status = load_status;
-
-  shared_data_t* exit_status = (shared_data_t*) malloc (sizeof (shared_data_t));
-  if (exit_status == NULL) {
-    free(load_status);
-    return false;
-  }
-  shared_data_init(exit_status, 0, NULL, 2);
-  process_exec_aux->exit_status = exit_status;
-
-  return true;
-}
-
-static tid_t handle_process_create_result(tid_t tid, shared_data_t *create_status, shared_data_t* exit_status) {
-
-  if (tid == TID_ERROR)
-    return TID_ERROR;
-  
-  if (((bool) read_shared_data(create_status)) == true) {
-    exit_status->id = tid;
-    list_push_back(&(thread_current()->pcb->child_status_list), &(exit_status->elem));
-  } else {
-    free(exit_status);
-    tid = TID_ERROR;
-  }
-
-  return tid;
-}
+static process_exec_aux_t* new_process_exec_aux(argv_t* argv);
+static void free_process_exec_aux_t(process_exec_aux_t* process_exec_aux);
+static void free_all_child_status(struct list *child_status_list);
+static void free_argv_t(argv_t* argv);
+static tid_t handle_process_create_result(tid_t tid, shared_data_t *create_status, shared_data_t* exit_status);
+static argv_t* split_command_line(const char* command_line);
+static process_fork_aux_t* new_process_fork_aux(struct intr_frame* parent_frame, struct process *parent_pcb);
+static void free_process_fork_aux(process_fork_aux_t* process_fork_aux);
+static bool process_init(struct process* pcb, const char* process_name, struct file* process_file);
+static void proc_file_deny_write(struct file *file);
+static void proc_file_allow_write(struct file *file);
+static struct process *fork_pcb(struct process *pcb);
 
 /* Initializes user programs in the system by ensuring the main
    thread has a minimal PCB so that it can execute and wait for
@@ -109,42 +78,23 @@ void userprog_init(void) {
      so that t->pcb->pagedir is guaranteed to be NULL (the kernel's
      page directory) when t->pcb is assigned, because a timer interrupt
      can come at any time and activate our pagedir */
-  t->pcb = calloc(sizeof(struct process), 1);
+  t->pcb = new_process(NULL, NULL);
   success = t->pcb != NULL;
 
   /* Kill the kernel if we did not succeed */
   ASSERT(success);
 
-  process_init(t->pcb);
-
   lock_init(&deny_file_write_lock);
 }
 
-bool process_init(struct process* pcb) {
-  ASSERT(pcb);
-
-  opened_files_t *opened_files = (opened_files_t*) malloc (sizeof(opened_files_t));
-  if (opened_files == NULL) return false;
-  if (!opened_files_init(opened_files)) {
-    free(opened_files);
-    return false;
+struct process* new_process(const char *process_name, struct file *process_file) {
+  struct process* pcb = (struct process*) malloc (sizeof(struct process));
+  if (pcb == NULL) return NULL;
+  if (!process_init(pcb, process_name, process_file)) {
+    free(pcb);
+    return NULL;
   }
-  pcb->opened_files = opened_files;
-
-  pcb->process_file = NULL;
-  pcb->pagedir = NULL;
-  list_init(&pcb->child_status_list);
-  return true;
-}
-
-static void free_all_child_status(struct list *child_status_list) {
-  struct list_elem *e;
-  shared_data_t* child_status = NULL;
-  for (e = list_begin(child_status_list); e != list_end(child_status_list); e = list_next(e)) {
-    try_to_free_shared_data(child_status);
-    child_status = list_entry(e, shared_data_t, elem);
-  }
-  try_to_free_shared_data(child_status);
+  return pcb;
 }
 
 void free_process(struct process* pcb) {
@@ -153,9 +103,7 @@ void free_process(struct process* pcb) {
   free_opened_files(pcb->opened_files);
 
   if (pcb->process_file != NULL) {
-    lock_acquire(&deny_file_write_lock);
-    file_allow_write(pcb->process_file);
-    lock_release(&deny_file_write_lock);
+    proc_file_allow_write(pcb->process_file);
     file_close(pcb->process_file);
   }
 
@@ -166,21 +114,22 @@ void free_process(struct process* pcb) {
    FILENAME.  The new thread may be scheduled (and may even exit)
    before process_execute() returns.  Returns the new process's
    process id, or TID_ERROR if the thread cannot be created. */
-pid_t process_execute(const char* command_line) {
+pid_t process_execute(const char* cmd_line) {
 
   tid_t tid;
 
   /* Prepare the execute aux for new process. */
 
   // Split the argv from the initial command line.
-  argv_t *argv = split_command_line(command_line);
+  argv_t *argv = split_command_line(cmd_line);
   if (argv == NULL) return TID_ERROR;
-  process_exec_aux_t* process_exec_aux = (process_exec_aux_t*) malloc (sizeof(process_exec_aux_t));
-  if (process_exec_aux == NULL || !process_exec_aux_init(process_exec_aux, argv)) {
+
+  process_exec_aux_t* process_exec_aux = new_process_exec_aux(argv);
+  if (process_exec_aux == NULL) {
     free_argv_t(argv);
-    free_process_exec_aux_t(process_exec_aux);
     return TID_ERROR;
   }
+
 
   /* Create a new thread to execute FILE_NAME. */
   tid = thread_create(argv->argv[0], PRI_DEFAULT, start_process, process_exec_aux);
@@ -206,19 +155,17 @@ UNUSED static void start_process(void* process_exec_aux_) {
   bool success, pcb_success;
 
   /* Allocate process control block */
-  struct process* new_pcb = malloc(sizeof(struct process));
+  struct process* new_pcb = new_process(t->name, NULL);
   success = pcb_success = new_pcb != NULL;
 
   /* Initialize process control block */
   if (success) {
     // Ensure that timer_interrupt() -> schedule() -> process_activate()
     // does not try to activate our uninitialized pagedir
-    success = process_init(new_pcb);
     t->pcb = new_pcb;
 
     // Continue initializing the PCB as normal
     t->pcb->main_thread = t;
-    strlcpy(t->pcb->process_name, t->name, sizeof t->name);
   }
 
   /* Initialize interrupt frame and load executable. */
@@ -257,108 +204,6 @@ UNUSED static void start_process(void* process_exec_aux_) {
   NOT_REACHED();
 }
 
-/* Pass the arguments from argv_ to the start_() on the stack. */
-static bool pass_the_args_for_start(argv_t* argv_, void **esp) {
-  int argc = argv_->argc;
-  int argv_len[argc], total_argv_len = 0, i;
-  char **argv_val = argv_->argv;
-
-  for (i = 0; i < argc; i++) {
-    argv_len[i] = strlen(argv_val[i]) + 1;
-    total_argv_len += argv_len[i];
-  }
-  
-  // arg_space is meaningful space: int for argc, char** for argv, char* for argv[0] and argv[1]
-  int arg_space = sizeof(int) + sizeof(char**) + sizeof(char*) * (argc + 1) + (total_argv_len);
-  int stack_align_space = 0x10 - (arg_space % 0x10);
-  *((uint8_t**)esp) -= (arg_space + stack_align_space);
-
-  // set argc and argv
-  *(int*)*(esp) = argc;
-  char** argv = ((char**)*(esp)) + 2;
-  *(((char***)*(esp)) + 1) = argv;
-
-  // set the stack-align space to zero.
-  uint8_t* stack_align_bottom = (uint8_t*)(argv + argc + 1);
-  memset(stack_align_bottom, 0, sizeof(char) * stack_align_space);
-
-  // Copy the argv_value to the stack and set the argv array on the stack.
-  i = 0;
-  argv[0] = (char*)(stack_align_bottom + stack_align_space);
-  do {
-    memcpy(argv[i], argv_val[i], sizeof(char) * (argv_len[i] + 1));
-    argv[i + 1] = argv[i] + argv_len[i];
-    i++;
-  } while (i < argc);
-  argv[argc] = NULL;
-
-  (*(int**)esp) -= 1; // Reserve an unit for return address;
-  return true;
-}
-
-/* Splits the command line. */
-static argv_t* split_command_line(const char* command_line) {
-  argv_t *argv = (argv_t*) malloc (sizeof(argv_t));
-  if (argv == NULL)
-    return NULL;
-  int argc = 0;
-
-  // Iterate command line once to get the argc.
-  const char *p = command_line;
-  do {
-    while (isspace(*p)) p++;  // skip the space
-    while (!isspace(*p) && *p != '\0') p++;  // iterate the word
-    argc++;
-  } while (*p != '\0');
-
-  // Iterate command line to split the agrv
-  p = command_line;
-  const char *start;
-  argv->argc = 0;
-  int argv_len;
-
-  argv->argv = (char**) malloc (sizeof(char*) * (argc + 1));
-  if (argv->argv == NULL) {
-    free(argv);
-    return NULL;
-  }
-
-  do {
-    while (isspace(*p)) p++;
-    start = p;
-    while (!isspace(*p) && *p != '\0') p++;
-    argv_len = p - start;
-    argv->argv[argv->argc] = (char*) malloc (sizeof(char) * (argv_len + 1));
-
-    if (argv->argv[argv->argc] == NULL) {
-      free_argv_t(argv);
-      return NULL;
-    }
-
-    memcpy(argv->argv[argv->argc], start, sizeof(char) * argv_len);
-    argv->argv[argv->argc][argv_len] = '\0';
-    argv->argc++;
-  } while (*p != '\0');
-  argv->argv[argc] = NULL;
-
-  return argv;
-}
-
-/* Remove and returns the synched_status_t with given pid. */
-static shared_data_t* remove_child_status(pid_t pid) {
-  struct list *child_status_list = &thread_current()->pcb->child_status_list;
-  struct list_elem *e;
-  shared_data_t* child_status = NULL;
-  for (e = list_begin(child_status_list); e != list_end(child_status_list); e = list_next(e)) {
-    child_status = list_entry(e, shared_data_t, elem);
-    if (child_status->id == pid) {
-      list_remove(e);
-      break;
-    }
-  }
-  return child_status;
-}
-
 /* Waits for process with PID child_pid to die and returns its exit status.
    If it was terminated by the kernel (i.e. killed due to an
    exception), returns -1.  If child_pid is invalid or if it was not a
@@ -369,9 +214,8 @@ static shared_data_t* remove_child_status(pid_t pid) {
    This function will be implemented in problem 2-2.  For now, it
    does nothing. */
 int process_wait(pid_t child_pid UNUSED) {
-  shared_data_t* child_exit_status = remove_child_status(child_pid);
-  if (child_exit_status == NULL)
-    return -1;
+  shared_data_t* child_exit_status = list_remove_shared_data(&thread_current()->pcb->child_status_list, child_pid);
+  if (child_exit_status == NULL) return -1;
   return (int) read_shared_data(child_exit_status);
 }
 
@@ -429,42 +273,6 @@ void process_activate(void) {
   tss_update();
 }
 
-typedef struct {
-  shared_data_t* fork_status;
-  shared_data_t* exit_status;
-  struct intr_frame* parent_frame;
-  /* Page directory of parent process. */
-  uint32_t* parent_pd;
-} process_fork_aux_t;
-
-/* Initialize the process_fork_aux. */
-static bool process_fork_aux_init(process_fork_aux_t* process_fork_aux, struct intr_frame* parent_frame, uint32_t* parent_pd) {
-  if (process_fork_aux == NULL) return false;
-
-  process_fork_aux->parent_frame = parent_frame;
-  process_fork_aux->parent_pd = parent_pd;
-  
-  shared_data_t* fork_status = (shared_data_t*) malloc (sizeof (shared_data_t));
-  if (fork_status == NULL) return false;
-  shared_data_init(fork_status, 0, NULL, 2);
-  process_fork_aux->fork_status = fork_status;
-
-  shared_data_t* exit_status = (shared_data_t*) malloc (sizeof (shared_data_t));
-  if (exit_status == NULL) {
-    free(fork_status);
-    return false;
-  }
-  shared_data_init(exit_status, 0, NULL, 2);
-  process_fork_aux->exit_status = exit_status;
-
-  return true;
-}
-
-static void free_process_fork_aux(process_fork_aux_t* process_fork_aux) {
-  if (process_fork_aux == NULL) return;
-  free(process_fork_aux);
-}
-
 /* A thread function that copys the parent process and starts it running. */
 UNUSED static void copy_process(void* process_fork_aux_) {
   ASSERT(process_fork_aux_ != NULL);
@@ -473,25 +281,25 @@ UNUSED static void copy_process(void* process_fork_aux_) {
   shared_data_t* fork_status = process_fork_aux->fork_status;
   shared_data_t* exit_status = process_fork_aux->exit_status;
   struct intr_frame* parent_frame = process_fork_aux->parent_frame;
-  uint32_t* parent_pd = process_fork_aux->parent_pd;
+  // uint32_t* parent_pd = process_fork_aux->parent_pd;
+  struct process *parent_pcb = process_fork_aux->parent_pcb;
 
   struct thread* t = thread_current();
   struct intr_frame if_;
   bool success, pcb_success;
 
   /* Allocate process control block */
-  struct process* new_pcb = malloc(sizeof(struct process));
+  // struct process* new_pcb = new_process(t->name, NULL);
+  struct process* new_pcb = fork_pcb(parent_pcb);
   success = pcb_success = new_pcb != NULL;
 
   /* Initialize process control block */
   if (success) {
     // Ensure that timer_interrupt() -> schedule() -> process_activate() does not try to activate our uninitialized pagedir
-    success = process_init(new_pcb);
     t->pcb = new_pcb;
 
     // Continue initializing the PCB as normal
     t->pcb->main_thread = t;
-    strlcpy(t->pcb->process_name, t->name, sizeof t->name);
   }
 
   /* Copy the interrupt frame and copy address space. */
@@ -499,16 +307,8 @@ UNUSED static void copy_process(void* process_fork_aux_) {
     /* Copy over the context. */
     memcpy(&if_, parent_frame, sizeof if_);
     if_.eax = 0;  // fork() of child process returns 0;
-    success = copy_user_addr_space(parent_pd);
-
-    /* Deny the process being writen. */
-    struct file* process_file = filesys_open(t->pcb->process_name);
-    if (process_file != NULL) {
-      file_deny_write(process_file);
-      t->pcb->process_file = process_file;
-    } else {
-      success = false;
-    }
+    success = copy_user_addr_space(parent_pcb->pagedir);
+    proc_file_deny_write(new_pcb->process_file);
   }
 
   /* Handle failure with succesful PCB malloc. Must free the PCB */
@@ -543,13 +343,8 @@ pid_t process_fork(struct intr_frame* parent_frame UNUSED) {
   struct process* pbc = thread_current()->pcb;
 
   /* Prepare the aux struct for copy process. */
-  process_fork_aux_t* process_fork_aux = (process_fork_aux_t*) malloc(sizeof(process_fork_aux_t));
-  if (process_fork_aux == NULL)
-    return TID_ERROR;
-  if (!process_fork_aux_init(process_fork_aux, parent_frame, pbc->pagedir)) {
-    free(process_fork_aux);
-    return TID_ERROR;
-  }
+  process_fork_aux_t* process_fork_aux = new_process_fork_aux(parent_frame, pbc);
+  if (process_fork_aux == NULL) return TID_ERROR;
 
   /* Create a new thread to execute FILE_NAME. */
   tid = thread_create(pbc->process_name, PRI_DEFAULT, copy_process, process_fork_aux);
@@ -653,9 +448,7 @@ bool load(const char* file_name, void (**eip)(void), void** esp) {
   }
 
   /* Ensure that nobody can modify its executable on disk */
-  lock_acquire(&deny_file_write_lock);
-  file_deny_write(file);
-  lock_release(&deny_file_write_lock);
+  proc_file_deny_write(file);
   t->pcb->process_file = file;
 
   /* Read and verify executable header. */
@@ -727,28 +520,7 @@ bool load(const char* file_name, void (**eip)(void), void** esp) {
 
 done:
   /* We arrive here whether the load is successful or not. */
-  // file_close(file);
   return success;
-}
-
-/* Copy the content of parent address space to child address space. */
-static bool copy_user_addr_space_helper(uint32_t* child_pd, uint32_t* parent_pd);
-
-/* Loads an ELF executable from FILE_NAME into the current thread.
-   Stores the executable's entry point into *EIP
-   and its initial stack pointer into *ESP.
-   Returns true if successful, false otherwise. */
-static bool copy_user_addr_space(uint32_t* parent_pd) {
-  struct thread* t = thread_current();
-
-  /* Allocate and activate page directory. */
-  t->pcb->pagedir = pagedir_create();
-  if (t->pcb->pagedir == NULL)
-    return false;
-  process_activate();
-
-  /* Copy over the address space of parent. */
-  return copy_user_addr_space_helper(t->pcb->pagedir, parent_pd);
 }
 
 /* load() helpers. */
@@ -869,15 +641,13 @@ static bool setup_stack(void** esp) {
   return success;
 }
 
-/* Adds a mapping from user virtual address UPAGE to kernel
-   virtual address KPAGE to the page table.
-   If WRITABLE is true, the user process may modify the page;
-   otherwise, it is read-only.
-   UPAGE must not already be mapped.
-   KPAGE should probably be a page obtained from the user pool
-   with palloc_get_page().
-   Returns true on success, false if UPAGE is already mapped or
-   if memory allocation fails. */
+/**
+ * @brief Adds a mapping from user virtual address UPAGE to kernel virtual address KPAGE to the page table.
+ * @param writable If WRITABLE is true, the user process may modify the page; otherwise, it is read-only.
+ * @param upage must not already be mapped.
+ * @param kpage should probably be a page obtained from the user pool with palloc_get_page().
+ * @returns true on success, false if UPAGE is already mapped or if memory allocation fails.
+ */
 static bool install_page(void* upage, void* kpage, bool writable) {
   struct thread* t = thread_current();
 
@@ -885,26 +655,6 @@ static bool install_page(void* upage, void* kpage, bool writable) {
      address, then map our page there. */
   return (pagedir_get_page(t->pcb->pagedir, upage) == NULL &&
           pagedir_set_page(t->pcb->pagedir, upage, kpage, writable));
-}
-
-/* Copy the content of parent address space to child address space. */
-static bool copy_user_addr_space_helper(uint32_t* child_pd, uint32_t* parent_pd) {
-  if (child_pd == NULL || parent_pd == NULL) return false;
-  uint8_t *upage;
-  uint8_t *child_kpage, *parent_kpage;
-
-  for (upage = 0x0; upage < (uint8_t*) PHYS_BASE; upage += PGSIZE) {
-    parent_kpage = pagedir_get_page(parent_pd, upage);
-    if (parent_kpage == NULL) continue;
-
-    child_kpage = palloc_get_page(PAL_ZERO);
-    if (child_kpage == NULL) return false;
-
-    memcpy(child_kpage, parent_kpage, PGSIZE);
-    install_page(upage, child_kpage, pagedir_is_writable(parent_pd, parent_kpage));
-  }
-
-  return true;
 }
 
 /* Returns true if t is the main thread of the process p */
@@ -971,3 +721,325 @@ void pthread_exit(void) {}
    This function will be implemented in Project 2: Multithreading. For
    now, it does nothing. */
 void pthread_exit_main(void) {}
+
+
+
+
+
+/* ------------------------------------ static methods ------------------------------------- */
+
+static bool process_fork_aux_init(process_fork_aux_t* process_fork_aux, struct intr_frame* parent_frame, struct process *parent_pcb);
+static bool copy_user_addr_space_helper(uint32_t* child_pd, uint32_t* parent_pd);
+
+/**
+ * @brief Initialize the process_exec_aux, including create the load_status and exit_status.
+ * @returns true if init successfully, false otherwise.
+ */
+static bool process_exec_aux_init(process_exec_aux_t* process_exec_aux, argv_t* argv) {
+  if (process_exec_aux == NULL) return false;
+
+  shared_data_t* load_status = new_shared_data(NULL, 2);
+  if (load_status == NULL) return false;
+
+  shared_data_t *exit_status = new_shared_data(NULL, 2);
+  if (exit_status == NULL) {
+    free(load_status);
+    return false;
+  }
+
+  process_exec_aux->exit_status = exit_status;
+  process_exec_aux->argv_ = argv;
+  process_exec_aux->load_status = load_status;
+
+  return true;
+}
+
+/**
+ * @returns a new initialized process_exec_aux
+ */
+static process_exec_aux_t* new_process_exec_aux(argv_t* argv) {
+  process_exec_aux_t* process_exec_aux = (process_exec_aux_t*) malloc (sizeof(process_exec_aux_t));
+  if (process_exec_aux == NULL) return NULL;
+  if (!process_exec_aux_init(process_exec_aux, argv)) {
+    free(process_exec_aux);
+    return NULL;
+  }
+  return process_exec_aux;
+}
+
+/**
+ * @returns all child status
+ */
+static void free_all_child_status(struct list *child_status_list) {
+  while (!list_empty(child_status_list))
+    try_to_free_shared_data(list_remove_first_shared_data(child_status_list));
+}
+
+
+/**
+ * @brief Free the memory of process_exec_aux
+ */
+static void free_process_exec_aux_t(process_exec_aux_t* process_exec_aux) {
+  if (process_exec_aux == NULL) return;
+  free_argv_t(process_exec_aux->argv_);
+  free(process_exec_aux);
+}
+
+/* Free the memory of argv. */
+static void free_argv_t(argv_t* argv) {
+  for (int i = 0; i < argv->argc; i++)
+    free(argv->argv[i]);
+  free(argv->argv);
+  free(argv);
+}
+
+/**
+ * @brief read the @param create_status and add or free the @param exit_status.
+ */
+static tid_t handle_process_create_result(tid_t tid, shared_data_t *create_status, shared_data_t* exit_status) {
+
+  if (tid == TID_ERROR)
+    return TID_ERROR;
+  
+  if (((bool) read_shared_data(create_status)) == true) {
+    list_add_shared_data(&(thread_current()->pcb->child_status_list), tid, exit_status);
+  } else {
+    free(exit_status);
+    tid = TID_ERROR;
+  }
+
+  return tid;
+}
+
+
+/**
+ * @brief Splits the command line.
+ * @returns the argv corresponding to the command_line
+ */
+static argv_t* split_command_line(const char* cmd_line) {
+  argv_t *argv = (argv_t*) malloc (sizeof(argv_t));
+  if (argv == NULL)
+    return NULL;
+  int argc = 0;
+
+  // Iterate command line once to get the argc.
+  const char *p = cmd_line;
+  do {
+    while (isspace(*p)) p++;  // skip the space
+    while (!isspace(*p) && *p != '\0') p++;  // iterate the word
+    argc++;
+  } while (*p != '\0');
+
+  // Iterate command line to split the agrv
+  p = cmd_line;
+  const char *start;
+  argv->argc = 0;
+  int argv_len;
+
+  argv->argv = (char**) malloc (sizeof(char*) * (argc + 1));
+  if (argv->argv == NULL) {
+    free(argv);
+    return NULL;
+  }
+
+  do {
+    while (isspace(*p)) p++;
+    start = p;
+    while (!isspace(*p) && *p != '\0') p++;
+    argv_len = p - start;
+    argv->argv[argv->argc] = (char*) malloc (sizeof(char) * (argv_len + 1));
+
+    if (argv->argv[argv->argc] == NULL) {
+      free_argv_t(argv);
+      return NULL;
+    }
+
+    memcpy(argv->argv[argv->argc], start, sizeof(char) * argv_len);
+    argv->argv[argv->argc][argv_len] = '\0';
+    argv->argc++;
+  } while (*p != '\0');
+  argv->argv[argc] = NULL;
+
+  return argv;
+}
+
+/**
+ * @brief Pass the arguments from argv_ to the start_() on the top of the user stack.
+ */
+static bool pass_the_args_for_start(argv_t* argv_, void **esp) {
+  int argc = argv_->argc;
+  int argv_len[argc], total_argv_len = 0, i;
+  char **argv_val = argv_->argv;
+
+  for (i = 0; i < argc; i++) {
+    argv_len[i] = strlen(argv_val[i]) + 1;
+    total_argv_len += argv_len[i];
+  }
+  
+  // arg_space is meaningful space: int for argc, char** for argv, char* for argv[0] and argv[1]
+  int arg_space = sizeof(int) + sizeof(char**) + sizeof(char*) * (argc + 1) + (total_argv_len);
+  int stack_align_space = 0x10 - (arg_space % 0x10);
+  *((uint8_t**)esp) -= (arg_space + stack_align_space);
+
+  // set argc and argv
+  *(int*)*(esp) = argc;
+  char** argv = ((char**)*(esp)) + 2;
+  *(((char***)*(esp)) + 1) = argv;
+
+  // set the stack-align space to zero.
+  uint8_t* stack_align_bottom = (uint8_t*)(argv + argc + 1);
+  memset(stack_align_bottom, 0, sizeof(char) * stack_align_space);
+
+  // Copy the argv_value to the stack and set the argv array on the stack.
+  i = 0;
+  argv[0] = (char*)(stack_align_bottom + stack_align_space);
+  do {
+    memcpy(argv[i], argv_val[i], sizeof(char) * (argv_len[i] + 1));
+    argv[i + 1] = argv[i] + argv_len[i];
+    i++;
+  } while (i < argc);
+  argv[argc] = NULL;
+
+  (*(int**)esp) -= 1; // Reserve an unit for return address;
+  return true;
+}
+
+/**
+ * @returns a new process_for_aux.
+ */
+static process_fork_aux_t* new_process_fork_aux(struct intr_frame* parent_frame, struct process *parent_pcb) {
+  process_fork_aux_t* process_fork_aux = (process_fork_aux_t*) malloc (sizeof(process_fork_aux_t));
+  if (!process_fork_aux_init(process_fork_aux, parent_frame, parent_pcb)) {
+    free(process_fork_aux);
+    return NULL;
+  }
+  return process_fork_aux;
+}
+
+
+/**
+ * @brief Initialize the process_fork_aux.
+ */
+static bool process_fork_aux_init(process_fork_aux_t* process_fork_aux, struct intr_frame* parent_frame, struct process *parent_pcb) {
+  if (process_fork_aux == NULL) return false;
+
+  shared_data_t *fork_status = new_shared_data(NULL, 2);
+  if (fork_status == NULL) return false;
+
+  shared_data_t* exit_status = new_shared_data(NULL, 2);
+  if (exit_status == NULL) {
+    free(fork_status);
+    return false;
+  }
+
+  process_fork_aux->fork_status = fork_status;
+  process_fork_aux->exit_status = exit_status;
+  process_fork_aux->parent_frame = parent_frame;
+  process_fork_aux->parent_pcb = parent_pcb;
+
+  return true;
+}
+
+/**
+ * @brief Copy the content of parent address space to child address space.
+ */
+static bool copy_user_addr_space_helper(uint32_t* child_pd, uint32_t* parent_pd) {
+  if (child_pd == NULL || parent_pd == NULL) return false;
+  uint8_t *upage;
+  uint8_t *child_kpage, *parent_kpage;
+
+  for (upage = 0x0; upage < (uint8_t*) PHYS_BASE; upage += PGSIZE) {
+    parent_kpage = pagedir_get_page(parent_pd, upage);
+    if (parent_kpage == NULL) continue;
+
+    child_kpage = palloc_get_page(PAL_ZERO);
+    if (child_kpage == NULL) return false;
+
+    memcpy(child_kpage, parent_kpage, PGSIZE);
+    install_page(upage, child_kpage, pagedir_is_writable(parent_pd, parent_kpage));
+  }
+
+  return true;
+}
+
+/**
+ * @brief creates the pagedir and copy the address space of parent into current process.
+ * @returns true if copy successfully, false otherwise.
+ */
+static bool copy_user_addr_space(uint32_t* parent_pd) {
+  struct thread* t = thread_current();
+
+  /* Allocate and activate page directory. */
+  t->pcb->pagedir = pagedir_create();
+  if (t->pcb->pagedir == NULL)
+    return false;
+  process_activate();
+
+  /* Copy over the address space of parent. */
+  return copy_user_addr_space_helper(t->pcb->pagedir, parent_pd);
+}
+
+static void free_process_fork_aux(process_fork_aux_t* process_fork_aux) {
+  if (process_fork_aux == NULL) return;
+  free(process_fork_aux);
+}
+
+/**
+ * @brief deny the file to be written.
+ */
+static void proc_file_deny_write(struct file *file) {
+  ASSERT(file != NULL);
+  lock_acquire(&deny_file_write_lock);
+  file_deny_write(file);
+  lock_release(&deny_file_write_lock);
+}
+
+/**
+ * @brief allow the file to be written.
+ */
+static void proc_file_allow_write(struct file *file) {
+  ASSERT(file != NULL);
+  lock_acquire(&deny_file_write_lock);
+  file_allow_write(file);
+  lock_release(&deny_file_write_lock);
+}
+
+static bool process_init(struct process* pcb, const char* process_name, struct file* process_file) {
+  ASSERT(pcb);
+
+  opened_files_t *opened_files = new_opened_files();
+  if (opened_files == NULL) return false;
+  pcb->opened_files = opened_files;
+
+  if (process_name != NULL)
+    strlcpy(pcb->process_name, process_name, sizeof pcb->process_name);
+
+  pcb->process_file = process_file;
+  pcb->pagedir = NULL;
+  list_init(&pcb->child_status_list);
+  return true;
+}
+
+/**
+ * @returns a new pcb forked from the given pcb
+ */
+static struct process *fork_pcb(struct process *pcb) {
+
+  /* Reopen the process file. */
+  if (pcb->process_file == NULL) return NULL;
+  
+  struct file* reopened_process_file = file_reopen(pcb->process_file);
+  if (reopened_process_file == NULL) return NULL;
+  
+  /* Create new pcb. */
+  struct process *new_pcb = new_process(pcb->process_name, reopened_process_file);
+  if (new_pcb == NULL) return NULL;
+
+  if (!fork_opened_files(new_pcb->opened_files, pcb->opened_files)) {
+    file_close(reopened_process_file);
+    free_process(new_pcb);
+    return NULL;
+  }
+
+  return new_pcb;
+}
