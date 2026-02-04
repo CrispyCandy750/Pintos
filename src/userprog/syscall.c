@@ -298,8 +298,8 @@ static int syscall_read_handler(uint32_t* args) {
  * @note syscall function prototype: lib/user/syscall.c: void seek(int fd, unsigned position)
  */
 static void syscall_seek_handler(uint32_t* args) {
-  int fd = get_user_uint32(&args[32]);
-  unsigned position = get_user_uint32(&args[32]);
+  int fd = get_user_uint32(&args[1]);
+  unsigned position = get_user_uint32(&args[2]);
   proc_filesys_seek(fd, position);
 }
 
