@@ -6,6 +6,7 @@
 #include "filesys/filesys.h"
 #include "filesys/free-map.h"
 #include "threads/malloc.h"
+#include "threads/synch.h"
 
 /* Identifies an inode. */
 #define INODE_MAGIC 0x494e4f44
@@ -49,8 +50,14 @@ static block_sector_t byte_to_sector(const struct inode* inode, off_t pos) {
    returns the same `struct inode'. */
 static struct list open_inodes;
 
+/* The lock for open_inodes list. */
+static struct rw_lock open_inode_rw_lock;
+
 /* Initializes the inode module. */
-void inode_init(void) { list_init(&open_inodes); }
+void inode_init(void) {
+  list_init(&open_inodes);
+  rw_lock_init(&open_inode_rw_lock);
+}
 
 /* Initializes an inode with LENGTH bytes of data and
    writes the new inode to sector SECTOR on the file system
@@ -88,20 +95,38 @@ bool inode_create(block_sector_t sector, off_t length) {
   return success;
 }
 
+/**
+ * @returns Reads an inode from SECTOR and returns a `struct inode' that contains it in open_indoes. returns null if the inode is not opened.
+ */
+static struct inode* look_up_open_inodes(block_sector_t sector) {
+  struct list_elem* e;
+  struct inode* inode;
+  bool inode_is_opened = false;
+
+  rw_lock_acquire(&open_inode_rw_lock, true);
+  for (e = list_begin(&open_inodes); e != list_end(&open_inodes); e = list_next(e)) {
+    inode = list_entry(e, struct inode, elem);
+    if (inode->sector == sector) {
+      inode_is_opened = true;
+      break;
+    }
+  }
+  rw_lock_release(&open_inode_rw_lock, true);
+
+  return inode_is_opened ? inode : NULL;
+}
+
 /* Reads an inode from SECTOR
    and returns a `struct inode' that contains it.
    Returns a null pointer if memory allocation fails. */
 struct inode* inode_open(block_sector_t sector) {
-  struct list_elem* e;
   struct inode* inode;
 
   /* Check whether this inode is already open. */
-  for (e = list_begin(&open_inodes); e != list_end(&open_inodes); e = list_next(e)) {
-    inode = list_entry(e, struct inode, elem);
-    if (inode->sector == sector) {
-      inode_reopen(inode);
-      return inode;
-    }
+  inode = look_up_open_inodes(sector);
+  if (inode != NULL) {
+    inode_reopen(inode);
+    return inode;
   }
 
   /* Allocate memory. */
@@ -110,7 +135,10 @@ struct inode* inode_open(block_sector_t sector) {
     return NULL;
 
   /* Initialize. */
+  rw_lock_acquire(&open_inode_rw_lock, false);
   list_push_front(&open_inodes, &inode->elem);
+  rw_lock_release(&open_inode_rw_lock, false);
+
   inode->sector = sector;
   inode->open_cnt = 1;
   inode->deny_write_cnt = 0;
@@ -140,7 +168,9 @@ void inode_close(struct inode* inode) {
   /* Release resources if this was the last opener. */
   if (--inode->open_cnt == 0) {
     /* Remove from inode list and release lock. */
+    rw_lock_acquire(&open_inode_rw_lock, false);
     list_remove(&inode->elem);
+    rw_lock_release(&open_inode_rw_lock, false);
 
     /* Deallocate blocks if removed. */
     if (inode->removed) {
