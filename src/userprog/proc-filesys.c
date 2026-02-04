@@ -14,7 +14,7 @@
 
 typedef shared_data_t shared_file_t;
 
-static struct lock read_write_lock;
+static struct lock proc_filesys_lock;
 
 static void try_to_free_shared_file(shared_data_t *shared_file);
 static int opened_files_num(opened_files_t *opened_files);
@@ -23,6 +23,8 @@ static int allocate_fd(opened_files_t *opened_files);
 static struct file* look_up_opened_file(opened_files_t *opened_files, int fd);
 static void close_all_opened_file(opened_files_t* opened_files);
 static bool opened_files_init(opened_files_t* opened_files);
+static struct file *locked_file_open(const char *file_name);
+static void locked_file_close(struct file *file);
 
 opened_files_t* new_opened_files(void) {
     opened_files_t* opened_files = (opened_files_t*) malloc (sizeof(opened_files_t));
@@ -63,7 +65,7 @@ bool fork_opened_files(opened_files_t *new_opened_files, opened_files_t *old_ope
 
 
 void proc_filesys_init(void) {
-    lock_init(&read_write_lock);
+    lock_init(&proc_filesys_lock);
 }
 
 /**
@@ -99,13 +101,16 @@ int proc_filesys_open(const char *file_name) {
     opened_files_t *opened_files = thread_current()->pcb->opened_files;
 
     if (opened_files_num(opened_files) >= MAX_OPENED_FILES) return -1;
-    struct file *file = filesys_open(file_name);
+
+    struct file *file = locked_file_open(file_name);
+
     if (file == NULL) return -1;
 
     int fd = add_opened_file(opened_files, allocate_fd(opened_files), file);
-    if (fd == -1)  
-        file_close(file);
-
+    if (fd == -1) {
+        locked_file_close(file);
+    }
+        
     return fd;
 }
 
@@ -134,9 +139,9 @@ int proc_filesys_read(int fd, void *buffer, unsigned size) {
         opened_files_t *opened_files = thread_current()->pcb->opened_files;
         struct file *file = look_up_opened_file(opened_files, fd);
         if (file == NULL) return -1;
-        lock_acquire(&read_write_lock);
+        lock_acquire(&proc_filesys_lock);
         read_size = file_read(file, buffer, size);
-        lock_release(&read_write_lock);
+        lock_release(&proc_filesys_lock);
     }
     return read_size;
 }
@@ -160,9 +165,9 @@ int proc_filesys_write(int fd, const void *buffer, unsigned size) {
         opened_files_t *opened_files = thread_current()->pcb->opened_files;
         struct file *file = look_up_opened_file(opened_files, fd);
         if (file == NULL) return -1;
-        lock_acquire(&read_write_lock);
+        lock_acquire(&proc_filesys_lock);
         int write_size = file_write(file, buffer, size);
-        lock_release(&read_write_lock);
+        lock_release(&proc_filesys_lock);
         return write_size;
     }
 }
@@ -206,7 +211,7 @@ void proc_filesys_close(int fd) {
 static void try_to_free_shared_file(shared_file_t *shared_file) {
     struct file *file = (struct file*)shared_file->data;
     if (try_to_free_shared_data(shared_file))
-        file_close(file);
+        locked_file_close(file);
 }
 
 /**
@@ -287,4 +292,17 @@ static bool opened_files_init(opened_files_t* opened_files) {
     opened_files->next_fd = MIN_USER_FD; 
     list_init(&opened_files->opened_file_list);
     return true;
+}
+
+static struct file *locked_file_open(const char *file_name) {
+    lock_acquire(&proc_filesys_lock);
+    struct file *file = filesys_open(file_name);
+    lock_release(&proc_filesys_lock);
+    return file;
+}
+
+static void locked_file_close(struct file *file) {
+    lock_acquire(&proc_filesys_lock);
+    file_close(file);
+    lock_release(&proc_filesys_lock);
 }
