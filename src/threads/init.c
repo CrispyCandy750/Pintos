@@ -121,6 +121,7 @@ int main(void) {
 #ifdef USERPROG
   /* Give main thread a minimal PCB so it can launch the first process */
   userprog_init();
+  proc_filesys_init();
 #endif
 
 #ifdef FILESYS
