@@ -164,9 +164,7 @@ static int syscall_exec_handler(uint32_t* args) {
  * @note syscall function prototype: lib/user/syscall.c: void exit(int status)
  */
 static void syscall_exit_handler(int status) {
-  struct thread* t = thread_current();
-  write_shared_data(t->exit_status, (void*) status);
-  printf("%s: exit(%d)\n", t->pcb->process_name, status);
+  handle_exit_status(status);
   process_exit();
 }
 

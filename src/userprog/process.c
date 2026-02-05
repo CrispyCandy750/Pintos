@@ -221,6 +221,15 @@ int process_wait(pid_t child_pid UNUSED) {
   return (int) read_shared_data(child_exit_status);
 }
 
+/**
+ * @brief print the exit message hand return the exit status for parent process.
+ */
+void handle_exit_status(int status) {
+  struct thread* t = thread_current();
+  write_shared_data(t->exit_status, (void*) status);
+  printf("%s: exit(%d)\n", t->pcb->process_name, status);
+}
+
 /* Free the current process's resources. */
 void process_exit(void) {
   struct thread* cur = thread_current();

@@ -43,6 +43,7 @@ void userprog_init(void);
 pid_t process_execute(const char* file_name);
 pid_t process_fork(struct intr_frame* parent_frame);
 int process_wait(pid_t);
+void handle_exit_status(int status);
 void process_exit(void);
 void process_activate(void);
 
