@@ -45,6 +45,7 @@ static thread_func start_pthread NO_RETURN;
 static thread_func copy_process NO_RETURN;
 
 static struct lock deny_file_write_lock;
+static struct lock load_file_open_lock;
 
 static bool load(const char* file_name, void (**eip)(void), void** esp);
 static bool copy_user_addr_space(uint32_t* parent_pd);
@@ -85,6 +86,7 @@ void userprog_init(void) {
   ASSERT(success);
 
   lock_init(&deny_file_write_lock);
+  lock_init(&load_file_open_lock);
 }
 
 struct process* new_process(const char *process_name, struct file *process_file) {
@@ -281,7 +283,6 @@ UNUSED static void copy_process(void* process_fork_aux_) {
   shared_data_t* fork_status = process_fork_aux->fork_status;
   shared_data_t* exit_status = process_fork_aux->exit_status;
   struct intr_frame* parent_frame = process_fork_aux->parent_frame;
-  // uint32_t* parent_pd = process_fork_aux->parent_pd;
   struct process *parent_pcb = process_fork_aux->parent_pcb;
 
   struct thread* t = thread_current();
@@ -441,7 +442,10 @@ bool load(const char* file_name, void (**eip)(void), void** esp) {
   process_activate();
 
   /* Open executable file. */
+  lock_acquire(&load_file_open_lock);
   file = filesys_open(file_name);
+  lock_release(&load_file_open_lock);
+  
   if (file == NULL) {
     printf("load: %s: open failed\n", file_name);
     goto done;
