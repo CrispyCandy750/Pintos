@@ -4,10 +4,8 @@
 #include "threads/synch.h"
 
 typedef struct shared_data {
-   // int id;
    struct semaphore sema;
    void* data;
-   // struct list_elem elem;
 
    /* ref_cnt and lock for free the synched_status_t struct. */
    int ref_cnt;
