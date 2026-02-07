@@ -1,8 +1,3 @@
-#ifndef USERPROG
-#define USERPROG
-#endif
-
-
 #ifndef THREADS_THREAD_H
 #define THREADS_THREAD_H
 
