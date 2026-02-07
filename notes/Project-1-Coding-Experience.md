@@ -320,3 +320,31 @@ static bool process_exec_aux_init(process_exec_aux_t* process_exec_aux, argv_t* 
 无奈，最终只能重新撤回，先在源文件中逐步修改，等接口都替换完之后再抽出。
 
 并且如果出现了bug，与其费劲的寻找bug，不如直接重新开始编写，因为思路已经有了。
+
+## Design
+
+Before you start writing any code for your project, you need to create an design plan for each feature and convince yourself that your design is correct. **You must submit a design document and attend a design review** with your TA. This will help you solidify your understanding of the project and have a solid attack plan before tackling a large codebase.
+
+[template](https://www.dropbox.com/scl/fi/49f6zekp9kxme3rdh1jqv/Project-User-Programs-Design.paper?rlkey=ghevjn0wwr4uj33e4tzph1cbx&st=jjsiedxc&dl=0)
+
+For each task except for Concept Check, you must explain the following aspects of your proposed design. We suggest you create a section for each task which has subsections for each of the following aspects.
+
+- Data Structures and Functions
+
+List any `struct` definitions, global or static variables, `typedef`s, or enumerations that you will be adding or modifying (if it already exists). These should be **written with C not pseudocode**. Include a **brief explanation** (i.e. a one line comment) of the purpose of each modification. A more in depth explanation should be left for the following sections.
+
+- Algorithms
+
+Tell us how you plan on writing the necessary code. Your description should be at a level below the high level description of requirements given in the assignment. **Do not repeat anything that is already stated on the spec**.
+
+On the other hand, your description should be at a level above the code itself. Don’t give a line-by-line rundown of what code you plan to write. You may use *small snippets* of pseudocode or C in places you deem appropriate. Instead, you need to convince us that your design satisfies all the requirements, **especially any edge cases**. We expect you to have read through the Pintos source code when preparing your design document, and your design document should refer to the appropriate parts of the Pintos source code when necessary to clarify your implementation.
+
+- Synchronization
+
+List all resources that are shared across threads and processes. For each resource, explain how the it is accessed (e.g. from an interrupt context) and describe your strategy to ensure it is shared and modified safely (i.e. no race conditions, deadlocks).
+
+In general, the best synchronization strategies are simple and easily verifiable. If your synchronization strategy is difficult to explain, this is a good indication that you should simplify your strategy. Discuss the time and memory costs of your synchronization approach, and whether your strategy will significantly limit the concurrency of the kernel and/or user processes/threads. When discussing the concurrency allowed by your approach, explain how frequently threads will contend on the shared resources, and any limits on the number of threads that can enter independent critical sections at a single time. You should aim to avoid locking strategies that are overly coarse.
+
+- Rationale
+
+Tell us why your design is better than the alternatives that you considered, or point out any shortcomings it may have. You should think about whether your design is easy to conceptualize, how much coding it will require, the time/space complexity of your algorithms, and how easy/difficult it would be to extend your design to accommodate additional features.
