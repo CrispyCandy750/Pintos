@@ -7,6 +7,7 @@
 #include "threads/interrupt.h"
 #include "threads/synch.h"
 #include "threads/thread.h"
+#include "threads/malloc.h"
 
 /* See [8254] for hardware details of the 8254 timer chip. */
 
@@ -17,11 +18,19 @@
 #error TIMER_FREQ <= 1000 recommended
 #endif
 
+typedef struct {
+  struct thread *thread;
+  int64_t wake_up_ticks;
+  struct list_elem elem;
+} sleeping_thread_t;
+
+/* Sleeping threads. */
+static struct list sleeping_threads;
+
 /* Number of timer ticks since OS booted. */
 static int64_t ticks;
 
-/* Number of loops per timer tick.
-   Initialized by timer_calibrate(). */
+/* Number of loops per timer tick. Initialized by timer_calibrate(). */
 static unsigned loops_per_tick;
 
 static intr_handler_func timer_interrupt;
@@ -29,12 +38,15 @@ static bool too_many_loops(unsigned loops);
 static void busy_wait(int64_t loops);
 static void real_time_sleep(int64_t num, int32_t denom);
 static void real_time_delay(int64_t num, int32_t denom);
+static bool sleeping_thread_enqueue(int64_t wake_up_ticks);
+static void wake_up_threads(void);
 
 /* Sets up the timer to interrupt TIMER_FREQ times per second,
    and registers the corresponding interrupt. */
 void timer_init(void) {
   pit_configure_channel(0, 2, TIMER_FREQ);
   intr_register_ext(0x20, timer_interrupt, "8254 Timer");
+  list_init(&sleeping_threads);
 }
 
 /* Calibrates loops_per_tick, used to implement brief delays. */
@@ -76,11 +88,17 @@ int64_t timer_elapsed(int64_t then) { return timer_ticks() - then; }
 /* Sleeps for approximately TICKS timer ticks.  Interrupts must
    be turned on. */
 void timer_sleep(int64_t ticks) {
+  if (ticks <= 0) return;
+
   int64_t start = timer_ticks();
 
   ASSERT(intr_get_level() == INTR_ON);
-  while (timer_elapsed(start) < ticks)
-    thread_yield();
+  // while (timer_elapsed(start) < ticks)
+  //   thread_yield();
+  enum intr_level old_level = intr_disable();
+  sleeping_thread_enqueue(start + ticks);
+  thread_block();
+  intr_set_level(old_level);
 }
 
 /* Sleeps for approximately MS milliseconds.  Interrupts must be
@@ -128,6 +146,8 @@ void timer_print_stats(void) { printf("Timer: %" PRId64 " ticks\n", timer_ticks(
 /* Timer interrupt handler. */
 static void timer_interrupt(struct intr_frame* args UNUSED) {
   ticks++;
+  // TODO: wake up sleeping threads.
+  wake_up_threads();
   thread_tick();
 }
 
@@ -189,4 +209,53 @@ static void real_time_delay(int64_t num, int32_t denom) {
      the possibility of overflow. */
   ASSERT(denom % 1000 == 0);
   busy_wait(loops_per_tick * num / 1000 * TIMER_FREQ / (denom / 1000));
+}
+
+/* Returns true if Returns true if A is less than B, or false if A is greater than or equal to B. */
+static bool sleeping_thread_less_func(const sleeping_thread_t *a, const sleeping_thread_t *b) {
+  ASSERT(a);
+  ASSERT(b);
+  return a->wake_up_ticks < b->wake_up_ticks;
+}
+
+static bool sleeping_list_less_func(const struct list_elem* a, const struct list_elem* b, void* aux) {
+  ASSERT(a);
+  ASSERT(b);
+  ASSERT(aux);
+  const sleeping_thread_t *sleeping_thread_a = (sleeping_thread_t *)a;
+  const sleeping_thread_t *sleeping_thread_b = (sleeping_thread_t *)b;
+  bool (*less)(const sleeping_thread_t*, const sleeping_thread_t*) = aux;
+
+  return less(sleeping_thread_a, sleeping_thread_b);
+}
+
+/* Places current thread in the sleeping thread. */
+static bool sleeping_thread_enqueue(int64_t wake_up_ticks) {
+  sleeping_thread_t *sleeping_thread = (sleeping_thread_t*) malloc (sizeof(sleeping_thread_t));
+  if (sleeping_thread == NULL) return false;
+
+  struct thread *t = thread_current();
+  sleeping_thread->thread = t;
+  // t->status = THREAD_BLOCKED;
+  sleeping_thread->wake_up_ticks = wake_up_ticks;
+  list_insert_ordered(&sleeping_threads, &sleeping_thread->elem, sleeping_list_less_func, sleeping_thread_less_func);
+
+  return true;
+}
+
+/* Wakes up the some threads. */
+static void wake_up_threads(void) {
+  struct list_elem *e = list_begin(&sleeping_threads);
+  struct list_elem *next_e;
+  sleeping_thread_t *sleeping_thread;
+  while (e != list_end(&sleeping_threads)) {
+
+    sleeping_thread = list_entry(e, sleeping_thread_t, elem);
+    if (sleeping_thread->wake_up_ticks > ticks) break;
+    thread_unblock(sleeping_thread->thread);
+
+    next_e = list_next(e);
+    free(sleeping_thread);
+    e = next_e;
+  }
 }
