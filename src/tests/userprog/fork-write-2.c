@@ -38,7 +38,7 @@ void test_main(void) {
         char buffer[100];
         byte_cnt = read(handle, buffer, 100);
         buffer[byte_cnt] = '\0';
-        msg(buffer);
+        msg("%s", buffer);
 
         seek(handle, 8);
         close(handle);
@@ -54,7 +54,7 @@ void test_main(void) {
     char buffer[100];
     byte_cnt = read(handle, buffer, 100);
     buffer[byte_cnt] = '\0';
-    msg(buffer);
+    msg("%s", buffer);
     close(handle);
   }
 }

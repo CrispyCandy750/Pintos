@@ -46,13 +46,13 @@ void test_main(void) {
     char buffer[100];
     byte_cnt = read(handle, buffer, 100);
     buffer[byte_cnt] = '\0';
-    msg(buffer);
+    msg("%s", buffer);
     close(handle);
 
     CHECK((handle = open("test.txt")) > 1, "open \"test.txt\"");
     byte_cnt = read(handle, buffer, 100);
     buffer[byte_cnt] = '\0';
-    msg(buffer);
+    msg("%s", buffer);
     close(handle);
   }
 }
