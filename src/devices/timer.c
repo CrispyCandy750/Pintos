@@ -38,10 +38,8 @@ static bool too_many_loops(unsigned loops);
 static void busy_wait(int64_t loops);
 static void real_time_sleep(int64_t num, int32_t denom);
 static void real_time_delay(int64_t num, int32_t denom);
-static bool sleeping_thread_enqueue(int64_t wake_up_ticks);
+static void sleeping_thread_enqueue(sleeping_thread_t *sleeping_thread);
 static void wake_up_threads(void);
-static sleeping_thread_t* new_sleeping_thread(struct thread *thread, int64_t wake_up_ticks);
-static void free_sleeping_thread(sleeping_thread_t* sleeping_thread);
 
 /* Sets up the timer to interrupt TIMER_FREQ times per second,
    and registers the corresponding interrupt. */
@@ -89,14 +87,22 @@ int64_t timer_elapsed(int64_t then) { return timer_ticks() - then; }
 
 /* Sleeps for approximately TICKS timer ticks.  Interrupts must
    be turned on. */
-void timer_sleep(int64_t ticks) {
-  if (ticks <= 0) return;
+void timer_sleep(int64_t sleep_ticks) {
 
   int64_t start = timer_ticks();
 
   ASSERT(intr_get_level() == INTR_ON);
+
+  int64_t wake_up_ticks = start + sleep_ticks;
+  if (wake_up_ticks >= ticks) return;
+
+  // keep this struct in the stack where the thread_block() is called to ignore the memroy allocation.
+  sleeping_thread_t sleeping_thread;
+  sleeping_thread.thread = thread_current();
+  sleeping_thread.wake_up_ticks = wake_up_ticks;
+
   enum intr_level old_level = intr_disable();
-  sleeping_thread_enqueue(start + ticks);
+  sleeping_thread_enqueue(&sleeping_thread);
   thread_block();
   intr_set_level(old_level);
 }
@@ -231,48 +237,20 @@ static bool sleeping_list_less_func(const struct list_elem* a, const struct list
 }
 
 /* Places current thread in the sleeping thread. */
-static bool sleeping_thread_enqueue(int64_t wake_up_ticks) {
-
-  sleeping_thread_t *sleeping_thread = new_sleeping_thread(thread_current(), wake_up_ticks);
-  if (sleeping_thread == NULL) return false;
-  
+static void sleeping_thread_enqueue(sleeping_thread_t *sleeping_thread) {
   list_insert_ordered(&sleeping_threads, &sleeping_thread->elem, sleeping_list_less_func, sleeping_thread_less_func);
-
-  return true;
 }
 
 /* Wakes up the some threads. */
 static void wake_up_threads(void) {
-  struct list_elem *e = list_begin(&sleeping_threads);
+
+  struct list_elem *e;
   sleeping_thread_t *sleeping_thread;
-  while (e != list_end(&sleeping_threads)) {
 
+  for (e = list_begin(&sleeping_threads); e != list_end(&sleeping_threads); e = list_remove(e)) {
     sleeping_thread = list_entry(e, sleeping_thread_t, elem);
-
     if (sleeping_thread->wake_up_ticks > ticks) break;
     thread_unblock(sleeping_thread->thread);
-    
-    e = list_remove(e);
-    free_sleeping_thread(sleeping_thread);
   }
-}
-
-static bool sleeping_thread_init(sleeping_thread_t* sleeping_thread, struct thread *thread, int64_t wake_up_ticks) {
-  if (sleeping_thread == NULL) return false;
-  sleeping_thread->thread = thread;
-  sleeping_thread->wake_up_ticks = wake_up_ticks;
-  return true;
-}
-
-static sleeping_thread_t* new_sleeping_thread(struct thread *thread, int64_t wake_up_ticks) {
-  sleeping_thread_t* sleeping_thread = palloc_get_page(0);
-  if (!sleeping_thread_init(sleeping_thread, thread, wake_up_ticks)) {
-    palloc_free_page(sleeping_thread);
-    return NULL;
-  }
-  return sleeping_thread;
-}
-
-static void free_sleeping_thread(sleeping_thread_t* sleeping_thread) {
-  palloc_free_page(sleeping_thread);
+  
 }
