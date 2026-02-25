@@ -7,7 +7,8 @@
 #include "threads/interrupt.h"
 #include "threads/synch.h"
 #include "threads/thread.h"
-#include "threads/malloc.h"
+// #include "threads/malloc.h"
+#include "threads/palloc.h"
 
 /* See [8254] for hardware details of the 8254 timer chip. */
 
@@ -147,7 +148,9 @@ void timer_print_stats(void) { printf("Timer: %" PRId64 " ticks\n", timer_ticks(
 static void timer_interrupt(struct intr_frame* args UNUSED) {
   ticks++;
   // TODO: wake up sleeping threads.
+  enum intr_level old_level = intr_disable();
   wake_up_threads();
+  intr_set_level(old_level);
   thread_tick();
 }
 
@@ -231,12 +234,12 @@ static bool sleeping_list_less_func(const struct list_elem* a, const struct list
 
 /* Places current thread in the sleeping thread. */
 static bool sleeping_thread_enqueue(int64_t wake_up_ticks) {
-  sleeping_thread_t *sleeping_thread = (sleeping_thread_t*) malloc (sizeof(sleeping_thread_t));
+  // sleeping_thread_t *sleeping_thread = (sleeping_thread_t*) malloc (sizeof(sleeping_thread_t));
+  sleeping_thread_t *sleeping_thread = palloc_get_page(0);
   if (sleeping_thread == NULL) return false;
 
   struct thread *t = thread_current();
   sleeping_thread->thread = t;
-  // t->status = THREAD_BLOCKED;
   sleeping_thread->wake_up_ticks = wake_up_ticks;
   list_insert_ordered(&sleeping_threads, &sleeping_thread->elem, sleeping_list_less_func, sleeping_thread_less_func);
 
@@ -246,16 +249,15 @@ static bool sleeping_thread_enqueue(int64_t wake_up_ticks) {
 /* Wakes up the some threads. */
 static void wake_up_threads(void) {
   struct list_elem *e = list_begin(&sleeping_threads);
-  struct list_elem *next_e;
   sleeping_thread_t *sleeping_thread;
   while (e != list_end(&sleeping_threads)) {
 
     sleeping_thread = list_entry(e, sleeping_thread_t, elem);
+
     if (sleeping_thread->wake_up_ticks > ticks) break;
     thread_unblock(sleeping_thread->thread);
-
-    next_e = list_next(e);
-    free(sleeping_thread);
-    e = next_e;
+    
+    e = list_remove(e);
+    palloc_free_page(sleeping_thread);
   }
 }
