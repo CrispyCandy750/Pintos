@@ -33,6 +33,9 @@ static int64_t ticks;
 /* Number of loops per timer tick. Initialized by timer_calibrate(). */
 static unsigned loops_per_tick;
 
+/* Lock for timer_sleep() */
+static struct lock timer_sleep_lock;
+
 static intr_handler_func timer_interrupt;
 static bool too_many_loops(unsigned loops);
 static void busy_wait(int64_t loops);
@@ -47,6 +50,7 @@ void timer_init(void) {
   pit_configure_channel(0, 2, TIMER_FREQ);
   intr_register_ext(0x20, timer_interrupt, "8254 Timer");
   list_init(&sleeping_threads);
+  lock_init(&timer_sleep_lock);
 }
 
 /* Calibrates loops_per_tick, used to implement brief delays. */
@@ -101,10 +105,10 @@ void timer_sleep(int64_t sleep_ticks) {
   sleeping_thread.thread = thread_current();
   sleeping_thread.wake_up_ticks = wake_up_ticks;
 
-  enum intr_level old_level = intr_disable();
+  lock_acquire(&timer_sleep_lock);
   sleeping_thread_enqueue(&sleeping_thread);
   thread_block();
-  intr_set_level(old_level);
+  lock_release(&timer_sleep_lock);
 }
 
 /* Sleeps for approximately MS milliseconds.  Interrupts must be
@@ -152,9 +156,12 @@ void timer_print_stats(void) { printf("Timer: %" PRId64 " ticks\n", timer_ticks(
 /* Timer interrupt handler. */
 static void timer_interrupt(struct intr_frame* args UNUSED) {
   ticks++;
-  enum intr_level old_level = intr_disable();
+  
+  // No need to call intr_disable() because the intr is disabled when external intr, read the code in interrupt.c: intr_handler()
+
+  // enum intr_level old_level = intr_disable();
   wake_up_threads();
-  intr_set_level(old_level);
+  // intr_set_level(old_level);
   thread_tick();
 }
 
