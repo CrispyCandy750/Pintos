@@ -7,7 +7,6 @@
 #include "threads/interrupt.h"
 #include "threads/synch.h"
 #include "threads/thread.h"
-// #include "threads/malloc.h"
 #include "threads/palloc.h"
 
 /* See [8254] for hardware details of the 8254 timer chip. */
@@ -231,7 +230,6 @@ static bool sleeping_list_less_func(const struct list_elem* a, const struct list
 
 /* Places current thread in the sleeping thread. */
 static bool sleeping_thread_enqueue(int64_t wake_up_ticks) {
-  // sleeping_thread_t *sleeping_thread = (sleeping_thread_t*) malloc (sizeof(sleeping_thread_t));
   sleeping_thread_t *sleeping_thread = palloc_get_page(0);
   if (sleeping_thread == NULL) return false;
 
