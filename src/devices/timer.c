@@ -40,6 +40,8 @@ static void real_time_sleep(int64_t num, int32_t denom);
 static void real_time_delay(int64_t num, int32_t denom);
 static bool sleeping_thread_enqueue(int64_t wake_up_ticks);
 static void wake_up_threads(void);
+static sleeping_thread_t* new_sleeping_thread(struct thread *thread, int64_t wake_up_ticks);
+static void free_sleeping_thread(sleeping_thread_t* sleeping_thread);
 
 /* Sets up the timer to interrupt TIMER_FREQ times per second,
    and registers the corresponding interrupt. */
@@ -230,12 +232,10 @@ static bool sleeping_list_less_func(const struct list_elem* a, const struct list
 
 /* Places current thread in the sleeping thread. */
 static bool sleeping_thread_enqueue(int64_t wake_up_ticks) {
-  sleeping_thread_t *sleeping_thread = palloc_get_page(0);
-  if (sleeping_thread == NULL) return false;
 
-  struct thread *t = thread_current();
-  sleeping_thread->thread = t;
-  sleeping_thread->wake_up_ticks = wake_up_ticks;
+  sleeping_thread_t *sleeping_thread = new_sleeping_thread(thread_current(), wake_up_ticks);
+  if (sleeping_thread == NULL) return false;
+  
   list_insert_ordered(&sleeping_threads, &sleeping_thread->elem, sleeping_list_less_func, sleeping_thread_less_func);
 
   return true;
@@ -253,6 +253,26 @@ static void wake_up_threads(void) {
     thread_unblock(sleeping_thread->thread);
     
     e = list_remove(e);
-    palloc_free_page(sleeping_thread);
+    free_sleeping_thread(sleeping_thread);
   }
+}
+
+static bool sleeping_thread_init(sleeping_thread_t* sleeping_thread, struct thread *thread, int64_t wake_up_ticks) {
+  if (sleeping_thread == NULL) return false;
+  sleeping_thread->thread = thread;
+  sleeping_thread->wake_up_ticks = wake_up_ticks;
+  return true;
+}
+
+static sleeping_thread_t* new_sleeping_thread(struct thread *thread, int64_t wake_up_ticks) {
+  sleeping_thread_t* sleeping_thread = palloc_get_page(0);
+  if (!sleeping_thread_init(sleeping_thread, thread, wake_up_ticks)) {
+    palloc_free_page(sleeping_thread);
+    return NULL;
+  }
+  return sleeping_thread;
+}
+
+static void free_sleeping_thread(sleeping_thread_t* sleeping_thread) {
+  palloc_free_page(sleeping_thread);
 }
