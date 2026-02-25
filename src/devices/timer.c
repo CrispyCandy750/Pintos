@@ -94,8 +94,6 @@ void timer_sleep(int64_t ticks) {
   int64_t start = timer_ticks();
 
   ASSERT(intr_get_level() == INTR_ON);
-  // while (timer_elapsed(start) < ticks)
-  //   thread_yield();
   enum intr_level old_level = intr_disable();
   sleeping_thread_enqueue(start + ticks);
   thread_block();
@@ -147,7 +145,6 @@ void timer_print_stats(void) { printf("Timer: %" PRId64 " ticks\n", timer_ticks(
 /* Timer interrupt handler. */
 static void timer_interrupt(struct intr_frame* args UNUSED) {
   ticks++;
-  // TODO: wake up sleeping threads.
   enum intr_level old_level = intr_disable();
   wake_up_threads();
   intr_set_level(old_level);
