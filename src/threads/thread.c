@@ -25,6 +25,9 @@
    that are ready to run but not actually running. */
 static struct list fifo_ready_list;
 
+/* List of processes in THREAD_READY state, that is, processes that are ready to run but not actually running. */
+static schedule_list_t ready_list;
+
 /* List of all processes.  Processes are added to this list
    when they are first scheduled and removed when they exit. */
 static struct list all_list;
@@ -60,6 +63,7 @@ static void* alloc_frame(struct thread*, size_t size);
 static void schedule(void);
 static void thread_enqueue(struct thread* t);
 static tid_t allocate_tid(void);
+static list_less_func thread_schedule_priority_less_func;
 void thread_switch_tail(struct thread* prev);
 
 static void kernel_thread(thread_func*, void* aux);
@@ -102,6 +106,7 @@ void thread_init(void) {
 
   lock_init(&tid_lock);
   list_init(&fifo_ready_list);
+  schedule_list_init(&ready_list, active_sched_policy, thread_schedule_priority_less_func);
   list_init(&all_list);
 
   /* Set up a thread structure for the running thread. */
@@ -228,10 +233,12 @@ static void thread_enqueue(struct thread* t) {
   ASSERT(intr_get_level() == INTR_OFF);
   ASSERT(is_thread(t));
 
-  if (active_sched_policy == SCHED_FIFO)
-    list_push_back(&fifo_ready_list, &t->elem);
-  else
-    PANIC("Unimplemented scheduling policy value: %d", active_sched_policy);
+  schedule_list_push(&ready_list, &t->elem);
+
+  // if (active_sched_policy == SCHED_FIFO)
+  //   list_push_back(&fifo_ready_list, &t->elem);
+  // else
+  //   PANIC("Unimplemented scheduling policy value: %d", active_sched_policy);
 }
 
 /* Transitions a blocked thread T to the ready-to-run state.
@@ -476,7 +483,11 @@ static struct thread* thread_schedule_reserved(void) {
    will be in the run queue.)  If the run queue is empty, return
    idle_thread. */
 static struct thread* next_thread_to_run(void) {
-  return (scheduler_jump_table[active_sched_policy])();
+  // return (scheduler_jump_table[active_sched_policy])();
+  // struct thread* next_t = schedule_list_pop(&ready_list);
+  struct list_elem* next_elem = schedule_list_pop(&ready_list);
+  if (next_elem == NULL) return idle_thread;
+  return list_entry(next_elem, struct thread, elem);
 }
 
 /* Completes a thread switch by activating the new thread's page
@@ -558,3 +569,16 @@ static tid_t allocate_tid(void) {
 /* Offset of `stack' member within `struct thread'.
    Used by switch.S, which can't figure it out on its own. */
 uint32_t thread_stack_ofs = offsetof(struct thread, stack);
+
+
+/* ---------------------------- static method -------------------------------- */
+
+static bool thread_schedule_priority_less_func (const struct list_elem* a, const struct list_elem* b, void* aux UNUSED) {
+  ASSERT(a);
+  ASSERT(b);
+  
+  struct thread* thread_a = (struct thread*) a;
+  struct thread* thread_b = (struct thread*) b;
+
+  return thread_a->effective_priority < thread_b->effective_priority;
+}
