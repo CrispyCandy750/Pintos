@@ -439,3 +439,29 @@ struct list_elem* list_min(struct list* list, list_less_func* less, void* aux) {
   }
   return min;
 }
+
+/* Removes and returns the element in LIST with the largest value according
+   to LESS given auxiliary data AUX.  If there is more than one
+   maximum, returns the one that appears earlier in the list.  If
+   the list is empty, returns its tail. */
+struct list_elem* list_pop_max(struct list* list, list_less_func* less, void* aux) {
+  ASSERT(list);
+  ASSERT(less);
+  if (list_empty(list)) return NULL;
+  struct list_elem *max_elem = list_max(list, less, aux);
+  list_remove(max_elem);
+  return max_elem;
+}
+
+/* Removes and returns the element in LIST with the smallest value according
+   to LESS given auxiliary data AUX.  If there is more than one
+   minimum, returns the one that appears earlier in the list.  If
+   the list is empty, returns its tail. */
+struct list_elem* list_pop_min(struct list* list, list_less_func* less, void* aux) {
+  ASSERT(list);
+  ASSERT(less);
+  if (list_empty(list)) return NULL;
+  struct list_elem *min_elem = list_min(list, less, aux);
+  list_remove(min_elem);
+  return min_elem;
+}
