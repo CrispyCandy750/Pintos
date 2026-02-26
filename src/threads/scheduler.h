@@ -30,6 +30,6 @@ void schedule_list_init(schedule_list_t* schedule_list, enum sched_policy sched_
 
 /* Returns the next obj according to the schedule policy of the list. */
 void* schedule_list_pop(schedule_list_t* schedule_list);
-bool schedule_list_push(schedule_list_t* schedule_list, void* sched_obj);
+bool schedule_list_push(schedule_list_t* schedule_list, priority_t effective_priority, void* sched_obj);
 
 #endif
