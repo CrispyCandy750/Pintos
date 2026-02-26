@@ -1,7 +1,11 @@
 #ifndef SCHEDULER_H
 #define SCHEDULER_H
 
-typedef void* schedule_list_t;
+#include <stdbool.h>
+
+typedef struct schedule_list schedule_list_t;
+
+typedef int priority_t;
 
 /* Types of scheduler that the user can request the kernel
  * use to schedule threads at runtime. */
@@ -11,5 +15,21 @@ enum sched_policy {
   SCHED_FAIR,  // Implementation-defined fair scheduler
   SCHED_MLFQS, // Multi-level Feedback Queue Scheduler
 };
+
+#define SCHED_DEFAULT SCHED_FIFO
+
+/* Determines which scheduling policy the kernel should use.
+ * Controller by the kernel command-line options
+ *  "-sched-default", "-sched-fair", "-sched-mlfqs", "-sched-fifo"
+ * Is equal to SCHED_FIFO by default. */
+extern enum sched_policy active_sched_policy;
+
+void scheduler_init(void);
+
+void schedule_list_init(schedule_list_t* schedule_list, enum sched_policy sched_policy);
+
+/* Returns the next obj according to the schedule policy of the list. */
+void* schedule_list_pop(schedule_list_t* schedule_list);
+bool schedule_list_push(schedule_list_t* schedule_list, void* sched_obj);
 
 #endif

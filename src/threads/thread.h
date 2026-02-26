@@ -88,6 +88,7 @@ struct thread {
   enum thread_status status; /* Thread state. */
   char name[16];             /* Name (for debugging purposes). */
   uint8_t* stack;            /* Saved stack pointer. */
+  priority_t thread_priority;  /* Thread priority. */
   int priority;              /* Priority. */
   struct list_elem allelem;  /* List element for all threads list. */
 
@@ -103,14 +104,6 @@ struct thread {
   /* Owned by thread.c. */
   unsigned magic; /* Detects stack overflow. */
 };
-
-#define SCHED_DEFAULT SCHED_FIFO
-
-/* Determines which scheduling policy the kernel should use.
- * Controller by the kernel command-line options
- *  "-sched-default", "-sched-fair", "-sched-mlfqs", "-sched-fifo"
- * Is equal to SCHED_FIFO by default. */
-extern enum sched_policy active_sched_policy;
 
 void thread_init(void);
 void thread_start(void);
@@ -135,8 +128,8 @@ void thread_yield(void);
 typedef void thread_action_func(struct thread* t, void* aux);
 void thread_foreach(thread_action_func*, void*);
 
-int thread_get_priority(void);
-void thread_set_priority(int);
+priority_t thread_get_priority(void);
+void thread_set_priority(priority_t);
 
 int thread_get_nice(void);
 void thread_set_nice(int);

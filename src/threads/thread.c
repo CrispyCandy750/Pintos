@@ -73,13 +73,6 @@ static struct thread* thread_schedule_fair(void);
 static struct thread* thread_schedule_mlfqs(void);
 static struct thread* thread_schedule_reserved(void);
 
-/* Determines which scheduler the kernel should use.
-   Controlled by the kernel command-line options
-    "-sched=fifo", "-sched=prio",
-    "-sched=fair". "-sched=mlfqs"
-   Is equal to SCHED_FIFO by default. */
-enum sched_policy active_sched_policy;
-
 /* Selects a thread to run from the ready list according to
    some scheduling policy, and returns a pointer to it. */
 typedef struct thread* scheduler_func(void);
@@ -329,10 +322,10 @@ void thread_foreach(thread_action_func* func, void* aux) {
 }
 
 /* Sets the current thread's priority to NEW_PRIORITY. */
-void thread_set_priority(int new_priority) { thread_current()->priority = new_priority; }
+void thread_set_priority(priority_t new_priority) { thread_current()->thread_priority = new_priority; }
 
 /* Returns the current thread's priority. */
-int thread_get_priority(void) { return thread_current()->priority; }
+priority_t thread_get_priority(void) { return thread_current()->thread_priority; }
 
 /* Sets the current thread's nice value to NICE. */
 void thread_set_nice(int nice UNUSED) { /* Not yet implemented. */
@@ -417,7 +410,7 @@ static bool is_thread(struct thread* t) { return t != NULL && t->magic == THREAD
 
 /* Does basic initialization of T as a blocked thread named
    NAME. */
-static void init_thread(struct thread* t, const char* name, int priority) {
+static void init_thread(struct thread* t, const char* name, priority_t priority) {
   enum intr_level old_level;
 
   ASSERT(t != NULL);
@@ -428,7 +421,7 @@ static void init_thread(struct thread* t, const char* name, int priority) {
   t->status = THREAD_BLOCKED;
   strlcpy(t->name, name, sizeof t->name);
   t->stack = (uint8_t*)t + PGSIZE;
-  t->priority = priority;
+  t->thread_priority = priority;
   t->pcb = NULL;
   t->magic = THREAD_MAGIC;
 
