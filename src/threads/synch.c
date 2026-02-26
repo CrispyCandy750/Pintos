@@ -45,7 +45,7 @@ void sema_init(struct semaphore* sema, unsigned value) {
   ASSERT(sema != NULL);
 
   sema->value = value;
-  list_init(&sema->waiters);
+  schedule_list_init(&sema->waiters, active_sched_policy, thread_schedule_priority_less_func);
 }
 
 /* Down or "P" operation on a semaphore.  Waits for SEMA's value
@@ -63,7 +63,7 @@ void sema_down(struct semaphore* sema) {
 
   old_level = intr_disable();
   while (sema->value == 0) {
-    list_push_back(&sema->waiters, &thread_current()->elem);
+    schedule_list_push(&sema->waiters, &thread_current()->elem);
     thread_block();
   }
   sema->value--;
@@ -102,8 +102,10 @@ void sema_up(struct semaphore* sema) {
   ASSERT(sema != NULL);
 
   old_level = intr_disable();
-  if (!list_empty(&sema->waiters))
-    thread_unblock(list_entry(list_pop_front(&sema->waiters), struct thread, elem));
+
+  if (!schedule_list_empty(&sema->waiters))
+    thread_unblock(list_entry(schedule_list_pop(&sema->waiters), struct thread, elem));
+  
   sema->value++;
   intr_set_level(old_level);
 }
