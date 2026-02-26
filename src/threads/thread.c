@@ -21,10 +21,6 @@
    of thread.h for details. */
 #define THREAD_MAGIC 0xcd6abf4b
 
-/* List of processes in THREAD_READY state, that is, processes
-   that are ready to run but not actually running. */
-static struct list fifo_ready_list;
-
 /* List of processes in THREAD_READY state, that is, processes that are ready to run but not actually running. */
 static schedule_list_t ready_list;
 
@@ -65,28 +61,10 @@ static void thread_enqueue(struct thread* t);
 static tid_t allocate_tid(void);
 static list_less_func thread_schedule_priority_less_func;
 void thread_switch_tail(struct thread* prev);
-
 static void kernel_thread(thread_func*, void* aux);
 static void idle(void* aux UNUSED);
 static struct thread* running_thread(void);
-
 static struct thread* next_thread_to_run(void);
-static struct thread* thread_schedule_fifo(void);
-static struct thread* thread_schedule_prio(void);
-static struct thread* thread_schedule_fair(void);
-static struct thread* thread_schedule_mlfqs(void);
-static struct thread* thread_schedule_reserved(void);
-
-/* Selects a thread to run from the ready list according to
-   some scheduling policy, and returns a pointer to it. */
-typedef struct thread* scheduler_func(void);
-
-/* Jump table for dynamically dispatching the current scheduling
-   policy in use by the kernel. */
-scheduler_func* scheduler_jump_table[8] = {thread_schedule_fifo,     thread_schedule_prio,
-                                           thread_schedule_fair,     thread_schedule_mlfqs,
-                                           thread_schedule_reserved, thread_schedule_reserved,
-                                           thread_schedule_reserved, thread_schedule_reserved};
 
 /* Initializes the threading system by transforming the code
    that's currently running into a thread.  This can't work in
@@ -105,7 +83,6 @@ void thread_init(void) {
   ASSERT(intr_get_level() == INTR_OFF);
 
   lock_init(&tid_lock);
-  list_init(&fifo_ready_list);
   schedule_list_init(&ready_list, active_sched_policy, thread_schedule_priority_less_func);
   list_init(&all_list);
 
@@ -234,11 +211,6 @@ static void thread_enqueue(struct thread* t) {
   ASSERT(is_thread(t));
 
   schedule_list_push(&ready_list, &t->elem);
-
-  // if (active_sched_policy == SCHED_FIFO)
-  //   list_push_back(&fifo_ready_list, &t->elem);
-  // else
-  //   PANIC("Unimplemented scheduling policy value: %d", active_sched_policy);
 }
 
 /* Transitions a blocked thread T to the ready-to-run state.
@@ -448,43 +420,12 @@ static void* alloc_frame(struct thread* t, size_t size) {
   return t->stack;
 }
 
-/* First-in first-out scheduler */
-static struct thread* thread_schedule_fifo(void) {
-  if (!list_empty(&fifo_ready_list))
-    return list_entry(list_pop_front(&fifo_ready_list), struct thread, elem);
-  else
-    return idle_thread;
-}
-
-/* Strict priority scheduler */
-static struct thread* thread_schedule_prio(void) {
-  PANIC("Unimplemented scheduler policy: \"-sched=prio\"");
-}
-
-/* Fair priority scheduler */
-static struct thread* thread_schedule_fair(void) {
-  PANIC("Unimplemented scheduler policy: \"-sched=fair\"");
-}
-
-/* Multi-level feedback queue scheduler */
-static struct thread* thread_schedule_mlfqs(void) {
-  PANIC("Unimplemented scheduler policy: \"-sched=mlfqs\"");
-}
-
-/* Not an actual scheduling policy — placeholder for empty
- * slots in the scheduler jump table. */
-static struct thread* thread_schedule_reserved(void) {
-  PANIC("Invalid scheduler policy value: %d", active_sched_policy);
-}
-
 /* Chooses and returns the next thread to be scheduled.  Should
    return a thread from the run queue, unless the run queue is
    empty.  (If the running thread can continue running, then it
    will be in the run queue.)  If the run queue is empty, return
    idle_thread. */
 static struct thread* next_thread_to_run(void) {
-  // return (scheduler_jump_table[active_sched_policy])();
-  // struct thread* next_t = schedule_list_pop(&ready_list);
   struct list_elem* next_elem = schedule_list_pop(&ready_list);
   if (next_elem == NULL) return idle_thread;
   return list_entry(next_elem, struct thread, elem);

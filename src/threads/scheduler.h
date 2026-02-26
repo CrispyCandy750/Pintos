@@ -4,8 +4,6 @@
 #include <stdbool.h>
 #include <list.h>
 
-// typedef struct schedule_list schedule_list_t;
-
 /* Types of scheduler that the user can request the kernel
  * use to schedule threads at runtime. */
 enum sched_policy {

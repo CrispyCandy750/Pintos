@@ -2,18 +2,11 @@
 #include "threads/malloc.h"
 #include <debug.h>
 
-// struct schedule_list {
-//     enum sched_policy sched_policy;
-//     struct list sched_list;
-// };
-
 typedef struct {
     priority_t effective_priority;
     void *sched_obj;
     struct list_elem elem;
 } sched_elem_t;
-
-static sched_elem_t* new_sched_elem(priority_t effective_priority, void* sched_obj);
 
 typedef bool schedule_list_push_func(schedule_list_t*, struct list_elem *elem);
 typedef struct list_elem* schedule_list_pop_func(schedule_list_t*);
@@ -34,7 +27,8 @@ static schedule_list_pop_func schedule_list_pop_mlfqs;
 static schedule_list_push_func schedule_list_push_reserved;
 static schedule_list_pop_func schedule_list_pop_reserved;
 
-static struct {
+/* Jump table(schedulers) for dynamically dispatching the current scheduling policy in use by the kernel. */
+static struct scheduler {
     schedule_list_push_func* list_push;
     schedule_list_pop_func* list_pop;
 } schedulers[] = {
@@ -66,11 +60,7 @@ void schedule_list_init(schedule_list_t* schedule_list, enum sched_policy sched_
 /* Returns the next obj according to the schedule policy of the list. */
 struct list_elem* schedule_list_pop(schedule_list_t* schedule_list) {
     ASSERT(schedule_list);
-    // sched_elem_t *sched_elem = schedulers[schedule_list->sched_policy].list_pop(schedule_list);
-    // if (sched_elem == NULL) return NULL;
-    // void* sched_obj = sched_elem->sched_obj;
-    // free(sched_elem);
-    // return sched_obj;
+    if (list_empty(&schedule_list->sched_list)) return NULL;
     return schedulers[schedule_list->sched_policy].list_pop(schedule_list);
 }
 
@@ -78,44 +68,12 @@ struct list_elem* schedule_list_pop(schedule_list_t* schedule_list) {
 bool schedule_list_push(schedule_list_t* schedule_list, struct list_elem* elem) {
     ASSERT(schedule_list);
     ASSERT(elem);
-    // sched_elem_t *sched_elem = new_sched_elem(effective_priority, sched_obj);
-    // if (sched_elem == NULL) return false;
     return schedulers[schedule_list->sched_policy].list_push(schedule_list, elem);
 }
 
-
-
-
 /* ---------------------------------- static method --------------------------------- */
 
-static bool sched_elem_init(sched_elem_t* sched_elem, priority_t effective_priority, void* sched_obj) {
-    ASSERT(sched_elem);
-    sched_elem->effective_priority = effective_priority;
-    sched_elem->sched_obj = sched_obj;
-    return true;
-}
-
-UNUSED static sched_elem_t* new_sched_elem(priority_t effective_priority, void* sched_obj) {
-    sched_elem_t* sched_elem = (sched_elem_t*) malloc (sizeof(sched_elem_t));
-    if (sched_elem == NULL) return NULL;
-    if (!sched_elem_init(sched_elem, effective_priority, sched_obj)) {
-        free(sched_elem);
-        return NULL;
-    }
-    return sched_elem;
-}
-
-
-
-
-
-
-
-
-
-
-
-/* -------------------------schedule methods -----------------------------*/
+/* ------------------------- schedule methods -----------------------------*/
 
 static bool schedule_list_push_fifo (schedule_list_t* schedule_list, struct list_elem *elem) {
     list_push_front(&schedule_list->sched_list, elem);
@@ -123,7 +81,6 @@ static bool schedule_list_push_fifo (schedule_list_t* schedule_list, struct list
 }
 
 static struct list_elem* schedule_list_pop_fifo (schedule_list_t* schedule_list) {
-    // return list_entry(list_pop_back(&schedule_list->sched_list), sched_elem_t, elem);
     return list_pop_back(&schedule_list->sched_list);
 }
 
