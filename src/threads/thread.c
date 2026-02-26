@@ -82,7 +82,7 @@ void thread_init(void) {
   ASSERT(intr_get_level() == INTR_OFF);
 
   lock_init(&tid_lock);
-  schedule_list_init(&ready_list, active_sched_policy, thread_schedule_priority_less_func);
+  schedule_list_init(&ready_list, active_sched_policy, thread_elem_schedule_priority_less_func);
   list_init(&all_list);
 
   /* Set up a thread structure for the running thread. */
@@ -327,6 +327,23 @@ int thread_get_recent_cpu(void) {
   return 0;
 }
 
+bool thread_elem_schedule_priority_less_func (const struct list_elem* a, const struct list_elem* b, void* aux UNUSED) {
+  ASSERT(a);
+  ASSERT(b);
+  
+  struct thread* thread_a = (struct thread*) a;
+  struct thread* thread_b = (struct thread*) b;
+
+  return thread_schedule_priority_less_func(thread_a, thread_b);
+}
+
+bool thread_schedule_priority_less_func(struct thread* a, struct thread* b) {
+  ASSERT(a);
+  ASSERT(b);
+
+  return a->effective_priority > b->effective_priority;
+}
+
 /* Idle thread.  Executes when no other thread is ready to run.
 
    The idle thread is initially put on the ready list by
@@ -509,16 +526,3 @@ static tid_t allocate_tid(void) {
 /* Offset of `stack' member within `struct thread'.
    Used by switch.S, which can't figure it out on its own. */
 uint32_t thread_stack_ofs = offsetof(struct thread, stack);
-
-
-/* ---------------------------- static method -------------------------------- */
-
-bool thread_schedule_priority_less_func (const struct list_elem* a, const struct list_elem* b, void* aux UNUSED) {
-  ASSERT(a);
-  ASSERT(b);
-  
-  struct thread* thread_a = (struct thread*) a;
-  struct thread* thread_b = (struct thread*) b;
-
-  return thread_a->effective_priority < thread_b->effective_priority;
-}
