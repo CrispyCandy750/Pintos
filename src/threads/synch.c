@@ -45,7 +45,7 @@ void sema_init(struct semaphore* sema, unsigned value) {
   ASSERT(sema != NULL);
 
   sema->value = value;
-  schedule_list_init(&sema->waiters, active_sched_policy, thread_schedule_priority_less_func);
+  schedule_list_init(&sema->waiters, active_sched_policy, thread_elem_schedule_priority_less_func);
 }
 
 /* Down or "P" operation on a semaphore.  Waits for SEMA's value
@@ -282,7 +282,10 @@ void rw_lock_release(struct rw_lock* rw_lock, bool reader) {
 struct semaphore_elem {
   struct list_elem elem;      /* List element. */
   struct semaphore semaphore; /* This semaphore. */
+  struct thread *thread;
 };
+
+static list_less_func semaphore_elem_schedule_priority_less_func;
 
 /* Initializes condition variable COND.  A condition variable
    allows one piece of code to signal a condition and cooperating
@@ -290,7 +293,8 @@ struct semaphore_elem {
 void cond_init(struct condition* cond) {
   ASSERT(cond != NULL);
 
-  list_init(&cond->waiters);
+  // list_init(&cond->old_waiters);
+  schedule_list_init(&cond->waiters, active_sched_policy, semaphore_elem_schedule_priority_less_func);
 }
 
 /* Atomically releases LOCK and waits for COND to be signaled by
@@ -322,7 +326,8 @@ void cond_wait(struct condition* cond, struct lock* lock) {
   ASSERT(lock_held_by_current_thread(lock));
 
   sema_init(&waiter.semaphore, 0);
-  list_push_back(&cond->waiters, &waiter.elem);
+  waiter.thread = thread_current();
+  schedule_list_push(&cond->waiters, &waiter.elem);
   lock_release(lock);
   sema_down(&waiter.semaphore);
   lock_acquire(lock);
@@ -341,8 +346,8 @@ void cond_signal(struct condition* cond, struct lock* lock UNUSED) {
   ASSERT(!intr_context());
   ASSERT(lock_held_by_current_thread(lock));
 
-  if (!list_empty(&cond->waiters))
-    sema_up(&list_entry(list_pop_front(&cond->waiters), struct semaphore_elem, elem)->semaphore);
+  if (!schedule_list_empty(&cond->waiters))
+    sema_up(&list_entry(schedule_list_pop(&cond->waiters), struct semaphore_elem, elem)->semaphore);
 }
 
 /* Wakes up all threads, if any, waiting on COND (protected by
@@ -355,6 +360,17 @@ void cond_broadcast(struct condition* cond, struct lock* lock) {
   ASSERT(cond != NULL);
   ASSERT(lock != NULL);
 
-  while (!list_empty(&cond->waiters))
+  while (!schedule_list_empty(&cond->waiters))
     cond_signal(cond, lock);
+}
+
+
+static bool semaphore_elem_schedule_priority_less_func(const struct list_elem* a, const struct list_elem* b, void* aux UNUSED) {
+  ASSERT(a);
+  ASSERT(b);
+
+  struct semaphore_elem *sema_elem_a = (struct semaphore_elem*) a;
+  struct semaphore_elem *sema_elem_b = (struct semaphore_elem*) b;
+
+  return thread_schedule_priority_less_func(sema_elem_a->thread, sema_elem_b->thread);
 }
