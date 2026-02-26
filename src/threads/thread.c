@@ -59,7 +59,6 @@ static void* alloc_frame(struct thread*, size_t size);
 static void schedule(void);
 static void thread_enqueue(struct thread* t);
 static tid_t allocate_tid(void);
-static list_less_func thread_schedule_priority_less_func;
 void thread_switch_tail(struct thread* prev);
 static void kernel_thread(thread_func*, void* aux);
 static void idle(void* aux UNUSED);
@@ -514,7 +513,7 @@ uint32_t thread_stack_ofs = offsetof(struct thread, stack);
 
 /* ---------------------------- static method -------------------------------- */
 
-static bool thread_schedule_priority_less_func (const struct list_elem* a, const struct list_elem* b, void* aux UNUSED) {
+bool thread_schedule_priority_less_func (const struct list_elem* a, const struct list_elem* b, void* aux UNUSED) {
   ASSERT(a);
   ASSERT(b);
   
