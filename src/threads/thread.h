@@ -89,7 +89,7 @@ struct thread {
   char name[16];             /* Name (for debugging purposes). */
   uint8_t* stack;            /* Saved stack pointer. */
   priority_t thread_priority;  /* Thread priority. */
-  int priority;              /* Priority. */
+  priority_t effective_priority;  /* Effective priority. */
   struct list_elem allelem;  /* List element for all threads list. */
 
   /* Shared between thread.c and synch.c. */
