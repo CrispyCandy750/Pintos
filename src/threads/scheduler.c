@@ -98,8 +98,7 @@ static bool schedule_list_push_prio (schedule_list_t* schedule_list, struct list
 static struct list_elem* schedule_list_pop_prio (schedule_list_t* schedule_list) {
     // PANIC("Unimplemented scheduler policy: \"-sched=prio\"");
     ASSERT(schedule_list);
-    if (schedule_list_empty(schedule_list)) return NULL;
-    return list_max(&schedule_list->sched_list, schedule_list->schedule_less_func, NULL);
+    return list_pop_max(&schedule_list->sched_list, schedule_list->schedule_less_func, NULL);
 }
 
 static bool schedule_list_push_fair (schedule_list_t* schedule_list UNUSED, struct list_elem *elem UNUSED) {
