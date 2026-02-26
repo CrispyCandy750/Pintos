@@ -81,16 +81,25 @@ bool schedule_list_push(schedule_list_t* schedule_list, struct list_elem* elem) 
 /* ------------------------- schedule methods -----------------------------*/
 
 static bool schedule_list_push_fifo (schedule_list_t* schedule_list, struct list_elem *elem) {
-    list_push_front(&schedule_list->sched_list, elem);
+    list_push_back(&schedule_list->sched_list, elem);
     return true;
 }
 
 static struct list_elem* schedule_list_pop_fifo (schedule_list_t* schedule_list) {
-    return list_pop_back(&schedule_list->sched_list);
+    /* The order of pushing and poping is different. */
+    return list_pop_front(&schedule_list->sched_list);
 }
 
-static bool schedule_list_push_prio (schedule_list_t* schedule_list UNUSED, struct list_elem *elem UNUSED) {
-    PANIC("Unimplemented scheduler policy: \"-sched=prio\"");
+static bool schedule_list_push_prio (schedule_list_t* schedule_list, struct list_elem *elem UNUSED) {
+    list_push_back(&schedule_list->sched_list, elem);
+    return true;
+}
+
+static struct list_elem* schedule_list_pop_prio (schedule_list_t* schedule_list) {
+    // PANIC("Unimplemented scheduler policy: \"-sched=prio\"");
+    ASSERT(schedule_list);
+    if (schedule_list_empty(schedule_list)) return NULL;
+    return list_max(&schedule_list->sched_list, schedule_list->schedule_less_func, NULL);
 }
 
 static bool schedule_list_push_fair (schedule_list_t* schedule_list UNUSED, struct list_elem *elem UNUSED) {
@@ -103,10 +112,6 @@ static bool schedule_list_push_mlfqs (schedule_list_t* schedule_list UNUSED, str
 
 static bool schedule_list_push_reserved (schedule_list_t* schedule_list UNUSED, struct list_elem *elem UNUSED) {
     PANIC("Invalid scheduler policy value: %d", active_sched_policy);
-}
-
-static struct list_elem* schedule_list_pop_prio (schedule_list_t* schedule_list UNUSED) {
-    PANIC("Unimplemented scheduler policy: \"-sched=prio\"");
 }
 
 static struct list_elem* schedule_list_pop_fair (schedule_list_t* schedule_list UNUSED) {
