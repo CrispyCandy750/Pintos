@@ -33,6 +33,8 @@ void scheduler_init(void);
 
 void schedule_list_init(schedule_list_t* schedule_list, enum sched_policy sched_policy, list_less_func* schedule_less_func);
 
+bool schedule_list_empty(schedule_list_t* schedule_list);
+
 /* Returns the next obj according to the schedule policy of the list. */
 struct list_elem* schedule_list_pop(schedule_list_t* schedule_list);
 bool schedule_list_push(schedule_list_t* schedule_list, struct list_elem *elem);

@@ -57,6 +57,11 @@ void schedule_list_init(schedule_list_t* schedule_list, enum sched_policy sched_
     schedule_list->schedule_less_func = schedule_less_func;
 }
 
+bool schedule_list_empty(schedule_list_t* schedule_list) {
+    ASSERT(schedule_list);
+    return list_empty(&schedule_list->sched_list);
+}
+
 /* Returns the next obj according to the schedule policy of the list. */
 struct list_elem* schedule_list_pop(schedule_list_t* schedule_list) {
     ASSERT(schedule_list);
