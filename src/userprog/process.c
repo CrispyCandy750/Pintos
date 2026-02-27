@@ -41,7 +41,7 @@ typedef struct {
 } process_fork_aux_t;
 
 static thread_func start_process NO_RETURN;
-static thread_func start_pthread NO_RETURN;
+static thread_func start_pthread;
 static thread_func copy_process NO_RETURN;
 
 static struct lock deny_file_write_lock;
@@ -703,7 +703,8 @@ tid_t pthread_execute(stub_fun sf UNUSED, pthread_fun tf UNUSED, void* arg UNUSE
 
    This function will be implemented in Project 2: Multithreading and
    should be similar to start_process (). For now, it does nothing. */
-static void start_pthread(void* exec_ UNUSED) { }
+// TODO: Compiler warning, UNUSED and no return.
+UNUSED static void start_pthread(void* exec_ UNUSED) { return; }
 
 /* Waits for thread with TID to die, if that thread was spawned
    in the same process and has not been waited on yet. Returns TID on

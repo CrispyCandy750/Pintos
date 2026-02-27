@@ -114,9 +114,10 @@ static void kill(struct intr_frame* f) {
    description of "Interrupt 14--Page Fault Exception (#PF)" in
    [IA32-v3a] section 5.15 "Exception and Interrupt Reference". */
 static void page_fault(struct intr_frame* f) {
-  bool not_present; /* True: not-present page, false: writing r/o page. */
-  bool write;       /* True: access was write, false: access was read. */
-  bool user;        /* True: access by user, false: access by kernel. */
+   // TODO: Compiler warning, three vars is not used.
+  UNUSED bool not_present; /* True: not-present page, false: writing r/o page. */
+  UNUSED bool write;       /* True: access was write, false: access was read. */
+  UNUSED bool user;        /* True: access by user, false: access by kernel. */
   void* fault_addr; /* Fault address. */
 
   /* Obtain faulting address, the virtual address that was
