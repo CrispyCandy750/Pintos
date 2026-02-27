@@ -302,10 +302,10 @@ void thread_foreach(thread_action_func* func, void* aux) {
 /* Sets the current thread's priority to NEW_PRIORITY. */
 // void thread_set_priority(priority_t new_priority) { thread_current()->thread_priority = new_priority; }
 
-void thread_set_priority(priority_t new_priority) { thread_current()->thread_priority = thread_current()->effective_priority = new_priority; }
+void thread_set_priority(priority_t new_priority) { thread_current()->priority = new_priority; }
 
 /* Returns the current thread's priority. */
-priority_t thread_get_priority(void) { return thread_current()->thread_priority; }
+priority_t thread_get_priority(void) { return thread_current()->priority; }
 
 /* Returns the given thread's priority. */
 priority_t get_thread_elem_priority(const struct list_elem* elem) {
@@ -317,7 +317,7 @@ priority_t get_thread_elem_priority(const struct list_elem* elem) {
 /* Returns the given thread's priority. */
 priority_t get_thread_priority(const struct thread* thread) {
   ASSERT(thread);
-  return thread->thread_priority;
+  return thread->priority;
 }
 
 /* Sets the current thread's nice value to NICE. */
@@ -414,7 +414,7 @@ static void init_thread(struct thread* t, const char* name, priority_t priority)
   t->status = THREAD_BLOCKED;
   strlcpy(t->name, name, sizeof t->name);
   t->stack = (uint8_t*)t + PGSIZE;
-  t->thread_priority = t->effective_priority = priority;
+  t->priority = priority;
   t->pcb = NULL;
   t->magic = THREAD_MAGIC;
 
