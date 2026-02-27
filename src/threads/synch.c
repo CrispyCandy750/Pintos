@@ -32,6 +32,12 @@
 #include "threads/interrupt.h"
 #include "threads/thread.h"
 
+/* -------------------------------------=============--------------------------------- */
+/* -------------------------------------| semaphore |--------------------------------- */
+/* -------------------------------------=============--------------------------------- */
+
+static priority_t get_highest_blocked_priority(struct semaphore*);
+
 /* Initializes semaphore SEMA to VALUE.  A semaphore is a
    nonnegative integer along with two atomic operators for
    manipulating it:
@@ -140,6 +146,25 @@ static void sema_test_helper(void* sema_) {
     sema_up(&sema[1]);
   }
 }
+
+/* Returns the highest effective priority of blocked threads. */
+static priority_t get_highest_blocked_priority(struct semaphore* sema) {
+  ASSERT(sema != NULL);
+  // TODO: scheduler.c需要能够直接返回最高的priority, priority是不负责任何的同步内容的，因此这里应该手动加上
+
+  enum intr_level old_level = intr_disable();
+  priority_t highest_priority = schedule_list_highest_priority(&sema->waiters);
+  intr_set_level(old_level);
+
+  return highest_priority;
+}
+
+/* ------------------------------------========------------------------------------ */
+/* ------------------------------------| Lock |------------------------------------ */
+/* ------------------------------------========------------------------------------ */
+
+static priority_t get_highest_locked_priority(struct lock*);
+static priority_getter_func get_lock_elem_priority;
 
 /* Initializes LOCK.  A lock can be held by at most a single
    thread at any given time.  Our locks are not "recursive", that
@@ -250,6 +275,46 @@ void init_held_locks(held_locks_t* held_locks) {
   ASSERT(held_locks != NULL);
   list_init(held_locks);
 }
+
+/* Returns true if the held_locks is empty, false otherwise. */
+bool held_no_lock(held_locks_t* held_locks) {
+  ASSERT(held_locks != NULL);
+  return list_empty(held_locks);
+}
+
+/* Returns the highest priority in the held_locks */
+priority_t get_highest_held_locked_priority(held_locks_t* held_locks) {
+  ASSERT(held_locks != NULL);
+  /**
+   * TODO: 1. 应该每一个lock都能够获取其最大的priority吧
+   */
+  // 这里要遍历所有的lock, 得到其最高的priority
+  if (held_no_lock(held_locks)) return -1;
+
+  enum intr_level old_level = intr_disable();
+  struct list_elem *max_lock_elem = list_max(held_locks, elem_prio_less_func, get_lock_elem_priority);
+  intr_set_level(old_level);
+
+  return get_lock_elem_priority(max_lock_elem);
+}
+
+/* Returns the highest locked effective priority. */
+static priority_t get_highest_locked_priority(struct lock* lock) {
+  ASSERT(lock);
+  // TODO: 这个内容应该给semaphore吧
+  return get_highest_blocked_priority(&lock->semaphore);
+}
+
+static priority_t get_lock_elem_priority(const struct list_elem* elem) {
+  ASSERT(elem != NULL);
+  struct lock* lock = list_entry(elem, struct lock, elem);
+  return get_highest_locked_priority(lock);
+}
+
+
+/* -------------------------------------===========----------------------------------- */
+/* -------------------------------------| rw-lock |----------------------------------- */
+/* -------------------------------------===========----------------------------------- */
 
 /* Initializes a readers-writers lock */
 void rw_lock_init(struct rw_lock* rw_lock) {
