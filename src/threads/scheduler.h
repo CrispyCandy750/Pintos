@@ -42,4 +42,7 @@ bool schedule_list_empty(schedule_list_t* schedule_list);
 struct list_elem* schedule_list_pop(schedule_list_t* schedule_list);
 bool schedule_list_push(schedule_list_t* schedule_list, struct list_elem *elem);
 
+priority_t schedule_list_highest_priority(schedule_list_t* schedule_list);
+list_less_func elem_prio_less_func;
+
 #endif
