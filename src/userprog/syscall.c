@@ -37,6 +37,20 @@ static int syscall_tell_handler(uint32_t* args);
 static void syscall_close_handler(uint32_t* args);
 static bool syscall_remove_handler(uint32_t* args);
 
+/* PThread syscalls */
+static tid_t syscall_sys_pthread_create_handler(uint32_t* args);
+static void syscall_sys_pthread_exit_handler();
+static tid_t syscall_sys_pthread_join_handler(uint32_t* args);
+static tid_t syscall_get_tid_handler();
+
+/* User-level synchronization syscalls */
+static bool syscall_lock_init_handler(uint32_t* args);
+static bool syscall_lock_acquire_handler(uint32_t* args);
+static bool syscall_lock_release_handler(uint32_t* args);
+static bool syscall_sema_init_handler(uint32_t* args);
+static bool syscall_sema_down_handler(uint32_t* args);
+static bool syscall_sema_up_handler(uint32_t* args);
+
 static uint32_t get_user_uint32(const uint32_t* addr);
 
 void syscall_init(void) { intr_register_int(0x30, 3, INTR_ON, syscall_handler, "syscall"); }
@@ -74,6 +88,21 @@ static void syscall_handler(struct intr_frame* f) {
     case SYS_TELL: f->eax = syscall_tell_handler(args); break;
     case SYS_CLOSE: syscall_close_handler(args); break;
     case SYS_REMOVE: f->eax = syscall_remove_handler(args); break;
+
+    /* PThread Syscalls */
+    case SYS_PT_CREATE: f->eax = syscall_sys_pthread_create_handler(args); break;
+    case SYS_PT_EXIT: syscall_sys_pthread_exit_handler(); break;
+    case SYS_PT_JOIN: f->eax = syscall_sys_pthread_join_handler(args); break;
+    case SYS_GET_TID: f->eax = syscall_get_tid_handler(); break;
+
+    /* User-level synchronization syscalls */
+    case SYS_LOCK_INIT: f->eax = syscall_lock_init_handler(args); break;
+    case SYS_LOCK_ACQUIRE: f->eax = syscall_lock_acquire_handler(args); break;
+    case SYS_LOCK_RELEASE: f->eax = syscall_lock_release_handler(args); break;
+    case SYS_SEMA_INIT: f->eax = syscall_sema_init_handler(args); break;
+    case SYS_SEMA_UP: f->eax = syscall_sema_up_handler(args); break;
+    case SYS_SEMA_DOWN: f->eax = syscall_sema_down_handler(args); break;
+
     default: break;
   }
 }
@@ -331,6 +360,88 @@ static bool syscall_remove_handler(uint32_t* args) {
   bool remove_status = proc_filesys_remove(kfile_name);
   free(kfile_name);
   return remove_status;
+}
+
+/* PThread syscalls */
+/**
+ * @brief the handler of SYS_PTHREAD_CREATE syscall.
+ * @note syscall function prototype: lib/user/syscall.c: tid_t sys_pthread_create(stub_fun sfun, pthread_fun tfun, const void* arg)
+ */
+static tid_t syscall_sys_pthread_create_handler(uint32_t* args) {
+
+}
+
+/**
+ * @brief the handler of SYS_PTHREAD_EXIT syscall.
+ * @note syscall function prototype: lib/user/syscall.c: void sys_pthread_exit()
+ */
+static void syscall_sys_pthread_exit_handler() {
+
+}
+
+/**
+ * @brief the handler of SYS_PTHREAD_JOIN syscall.
+ * @note syscall function prototype: lib/user/syscall.c: tid_t sys_pthread_join(tid_t tid)
+ */
+static tid_t syscall_sys_pthread_join_handler(uint32_t* args) {
+
+}
+
+/**
+ * @brief the handler of GET_TID syscall.
+ * @note syscall function prototype: lib/user/syscall.c: tid_t get_tid(void)
+ */
+static tid_t syscall_get_tid_handler() {
+
+}
+
+/* User-level synchronization syscalls */
+/**
+ * @brief the handler of LOCK_INIT syscall.
+ * @note syscall function prototype: lib/user/syscall.c: bool lock_init(lock_t* lock)
+ */
+static bool syscall_lock_init_handler(uint32_t* args) {
+
+}
+
+/**
+ * @brief the handler of LOCK_ACQUIRE syscall.
+ * @note syscall function prototype: lib/user/syscall.c: void lock_acquire(lock_t* lock)
+ */
+static bool syscall_lock_acquire_handler(uint32_t* args) {
+
+}
+
+/**
+ * @brief the handler of LOCK_RELEASE syscall.
+ * @note syscall function prototype: lib/user/syscall.c: void lock_release(lock_t* lock)
+ */
+static bool syscall_lock_release_handler(uint32_t* args) {
+
+}
+
+/**
+ * @brief the handler of SEMA_INIT syscall.
+ * @note syscall function prototype: lib/user/syscall.c: bool sema_init(sema_t* sema, int val)
+ */
+static bool syscall_sema_init_handler(uint32_t* args) {
+
+}
+
+/**
+ * @brief the handler of SEMA_DOWN syscall.
+ * @note syscall function prototype: lib/user/syscall.c: void sema_down(sema_t* sema)
+ */
+static bool syscall_sema_down_handler(uint32_t* args) {
+
+}
+
+/**
+ * @brief the handler of SEMA_UP syscall.
+ * @note syscall function prototype: lib/user/syscall.c: void sema_up(sema_t* sema)
+ */
+static bool syscall_sema_up_handler(uint32_t* args) {
+
 }
 
 
