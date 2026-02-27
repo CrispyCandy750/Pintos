@@ -33,9 +33,6 @@ static int64_t ticks;
 /* Number of loops per timer tick. Initialized by timer_calibrate(). */
 static unsigned loops_per_tick;
 
-/* Lock for timer_sleep() */
-static struct lock timer_sleep_lock;
-
 static intr_handler_func timer_interrupt;
 static bool too_many_loops(unsigned loops);
 static void busy_wait(int64_t loops);
@@ -50,7 +47,6 @@ void timer_init(void) {
   pit_configure_channel(0, 2, TIMER_FREQ);
   intr_register_ext(0x20, timer_interrupt, "8254 Timer");
   list_init(&sleeping_threads);
-  lock_init(&timer_sleep_lock);
 }
 
 /* Calibrates loops_per_tick, used to implement brief delays. */
@@ -92,23 +88,24 @@ int64_t timer_elapsed(int64_t then) { return timer_ticks() - then; }
 /* Sleeps for approximately TICKS timer ticks.  Interrupts must
    be turned on. */
 void timer_sleep(int64_t sleep_ticks) {
+  if (sleep_ticks <= 0) return;
 
   int64_t start = timer_ticks();
 
   ASSERT(intr_get_level() == INTR_ON);
 
   int64_t wake_up_ticks = start + sleep_ticks;
-  if (wake_up_ticks >= ticks) return;
+  // if (wake_up_ticks <= ticks) return;
 
   // keep this struct in the stack where the thread_block() is called to ignore the memroy allocation.
   sleeping_thread_t sleeping_thread;
   sleeping_thread.thread = thread_current();
   sleeping_thread.wake_up_ticks = wake_up_ticks;
 
-  lock_acquire(&timer_sleep_lock);
+  enum intr_level old_level = intr_disable();
   sleeping_thread_enqueue(&sleeping_thread);
   thread_block();
-  lock_release(&timer_sleep_lock);
+  intr_set_level(old_level);
 }
 
 /* Sleeps for approximately MS milliseconds.  Interrupts must be
