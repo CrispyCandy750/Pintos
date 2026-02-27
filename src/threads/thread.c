@@ -299,10 +299,13 @@ void thread_foreach(thread_action_func* func, void* aux) {
   }
 }
 
-/* Sets the current thread's priority to NEW_PRIORITY. */
-// void thread_set_priority(priority_t new_priority) { thread_current()->thread_priority = new_priority; }
-
-void thread_set_priority(priority_t new_priority) { thread_current()->priority = new_priority; }
+/* Sets the current thread's priority to NEW_PRIORITY, if the new priority is lower, call thread_yield(). */
+void thread_set_priority(priority_t new_priority) {
+  priority_t old_priority = thread_current()->priority;
+  thread_current()->priority = new_priority;
+  if (priority_less(new_priority, old_priority))
+    thread_yield();
+}
 
 /* Returns the current thread's priority. */
 priority_t thread_get_priority(void) { return thread_current()->priority; }
