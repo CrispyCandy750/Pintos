@@ -16,6 +16,8 @@ enum sched_policy {
 typedef int priority_t;
 typedef priority_t priority_getter_func(const struct list_elem*);
 
+#define priority_less(PRIO_1, PRIO_2) (PRIO_1 < PRIO_2)
+
 typedef struct {
     enum sched_policy sched_policy;
     struct list sched_list;

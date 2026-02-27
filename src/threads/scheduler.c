@@ -81,7 +81,7 @@ static bool sche_prio_less_func(const struct list_elem* a, const struct list_ele
     ASSERT(aux);
 
     const priority_getter_func *get_priority = aux;
-    return get_priority(a) < get_priority(b);
+    return priority_less(get_priority(a), get_priority(b));
 }
 
 /* ------------------------- schedule methods -----------------------------*/
