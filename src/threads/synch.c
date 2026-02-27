@@ -155,7 +155,6 @@ static void sema_test_helper(void* sema_) {
 /* Returns the highest effective priority of blocked threads. */
 static priority_t get_highest_blocked_priority(struct semaphore* sema) {
   ASSERT(sema != NULL);
-  // TODO: scheduler.c需要能够直接返回最高的priority, priority是不负责任何的同步内容的，因此这里应该手动加上
 
   enum intr_level old_level = intr_disable();
   priority_t highest_priority = schedule_list_highest_priority(&sema->waiters);
@@ -306,7 +305,6 @@ priority_t get_highest_held_locked_priority(held_locks_t* held_locks) {
 /* Returns the highest locked effective priority. */
 static priority_t get_highest_locked_priority(struct lock* lock) {
   ASSERT(lock);
-  // TODO: 这个内容应该给semaphore吧
   return get_highest_blocked_priority(&lock->semaphore);
 }
 
