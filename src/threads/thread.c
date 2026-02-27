@@ -185,10 +185,7 @@ tid_t thread_create(const char* name, int priority, thread_func* function, void*
 
   /* Add to run queue. */
   thread_unblock(t);
-
-  if (sche_preemptive &&
-    priority_less(thread_get_effective_priority(thread_current()), thread_get_effective_priority(t)))
-    thread_yield();
+  thread_try_to_yield_to(t);
 
   return tid;
 }
@@ -290,6 +287,13 @@ void thread_yield(void) {
   cur->status = THREAD_READY;
   schedule();
   intr_set_level(old_level);
+}
+
+/* Yields the CPU if the priority of t is higher than current thread. */
+void thread_try_to_yield_to(struct thread* t) {
+  if (sche_preemptive && !intr_context() &&
+    priority_less(thread_get_effective_priority(thread_current()), thread_get_effective_priority(t)))
+    thread_yield();
 }
 
 /* Invoke function 'func' on all threads, passing along 'aux'.
