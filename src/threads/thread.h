@@ -90,10 +90,10 @@ struct thread {
   uint8_t* stack;            /* Saved stack pointer. */
   priority_t priority;  /* Thread priority. */
   struct list_elem allelem;  /* List element for all threads list. */
+  struct list held_locks;  /* locks held by this thread. */
 
   /* Shared between thread.c and synch.c. */
   struct list_elem elem; /* List element. */
-
 #ifdef USERPROG
   /* Owned by process.c. */
   struct process* pcb; /* Process control block if this thread is a userprog */

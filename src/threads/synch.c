@@ -163,6 +163,25 @@ void lock_init(struct lock* lock) {
   sema_init(&lock->semaphore, 1);
 }
 
+static void bind_cur_thread_and_lock(struct lock* lock) {
+  ASSERT(lock != NULL);
+  enum intr_level old_level = intr_disable();
+
+  struct thread* cur_thread = thread_current();
+  lock->holder = cur_thread;
+  list_push_back(&cur_thread->held_locks, &lock->elem);
+
+  intr_set_level(old_level);
+}
+
+static void unbind_cur_thread_and_lock(struct lock* lock) {
+  ASSERT(lock != NULL);
+  enum intr_level old_level = intr_disable();
+  lock->holder = NULL;
+  list_remove(&lock->elem);
+  intr_set_level(old_level);
+}
+
 /* Acquires LOCK, sleeping until it becomes available if
    necessary.  The lock must not already be held by the current
    thread.
@@ -177,7 +196,7 @@ void lock_acquire(struct lock* lock) {
   ASSERT(!lock_held_by_current_thread(lock));
 
   sema_down(&lock->semaphore);
-  lock->holder = thread_current();
+  bind_cur_thread_and_lock(lock);
 }
 
 /* Tries to acquires LOCK and returns true if successful or false
@@ -193,8 +212,9 @@ bool lock_try_acquire(struct lock* lock) {
   ASSERT(!lock_held_by_current_thread(lock));
 
   success = sema_try_down(&lock->semaphore);
-  if (success)
-    lock->holder = thread_current();
+  if (success) {
+    bind_cur_thread_and_lock(lock);
+  }
   return success;
 }
 
@@ -206,8 +226,8 @@ bool lock_try_acquire(struct lock* lock) {
 void lock_release(struct lock* lock) {
   ASSERT(lock != NULL);
   ASSERT(lock_held_by_current_thread(lock));
-
-  lock->holder = NULL;
+  
+  unbind_cur_thread_and_lock(lock);
   sema_up(&lock->semaphore);
 }
 
