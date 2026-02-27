@@ -33,6 +33,8 @@ static struct scheduler {
     {schedule_list_push_reserved, schedule_list_pop_reserved}
 };
 
+static struct list_elem* get_highest_prio_elem(schedule_list_t* schedule_list, priority_t* priority);
+
 /* --------------------------------- public declaration --------------------------------- */
 
 /* Determines which scheduler the kernel should use.
@@ -74,8 +76,10 @@ bool schedule_list_push(schedule_list_t* schedule_list, struct list_elem* elem) 
 priority_t schedule_list_highest_priority(schedule_list_t* schedule_list) {
     ASSERT(schedule_list != NULL)
     if (schedule_list_empty(schedule_list)) return -1;
-    struct list_elem *max_elem = list_max(&schedule_list->sched_list, elem_prio_less_func, schedule_list->get_priority);
-    return schedule_list->get_priority(max_elem);
+
+    priority_t max_priority;
+    get_highest_prio_elem(schedule_list, &max_priority);
+    return max_priority;
 }
 
 bool elem_prio_less_func(const struct list_elem* a, const struct list_elem* b, void* aux) {
@@ -88,6 +92,33 @@ bool elem_prio_less_func(const struct list_elem* a, const struct list_elem* b, v
 }
 
 /* ---------------------------------- static method --------------------------------- */
+
+static struct list_elem* get_highest_prio_elem(schedule_list_t* schedule_list, priority_t* max_priority) {
+    ASSERT(schedule_list != NULL);
+    ASSERT(max_priority != NULL);
+    
+    if (schedule_list_empty(schedule_list)) {
+        *max_priority = -1;
+        return NULL;
+    }
+
+    struct list* sched_list = &schedule_list->sched_list;
+
+    struct list_elem* max = list_begin(sched_list);
+    *max_priority = schedule_list->get_priority(max);
+
+    struct list_elem *e;
+    priority_t temp_prio;
+    for (e = list_next(max); e != list_end(sched_list); e = list_next(e)) {
+        temp_prio = schedule_list->get_priority(e);
+        if (priority_less(*max_priority, temp_prio)) {
+            max = e;
+            *max_priority = temp_prio;
+        }
+    }
+
+    return max;
+}
 
 /* ------------------------- schedule methods -----------------------------*/
 
@@ -109,7 +140,12 @@ static bool schedule_list_push_prio (schedule_list_t* schedule_list, struct list
 static struct list_elem* schedule_list_pop_prio (schedule_list_t* schedule_list) {
     // PANIC("Unimplemented scheduler policy: \"-sched=prio\"");
     ASSERT(schedule_list);
-    return list_pop_max(&schedule_list->sched_list, elem_prio_less_func, schedule_list->get_priority);
+
+    priority_t max_priority;
+    struct list_elem* max_elem = get_highest_prio_elem(schedule_list, &max_priority);
+    if (max_elem == NULL) return NULL;
+    list_remove(max_elem);
+    return max_elem;
 }
 
 static bool schedule_list_push_fair (schedule_list_t* schedule_list UNUSED, struct list_elem *elem UNUSED) {
