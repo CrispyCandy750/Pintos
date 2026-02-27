@@ -2,11 +2,8 @@
 #include "threads/malloc.h"
 #include <debug.h>
 
-typedef struct {
-    priority_t effective_priority;
-    void *sched_obj;
-    struct list_elem elem;
-} sched_elem_t;
+
+static list_less_func sche_prio_less_func;
 
 typedef bool schedule_list_push_func(schedule_list_t*, struct list_elem *elem);
 typedef struct list_elem* schedule_list_pop_func(schedule_list_t*);
@@ -50,11 +47,11 @@ enum sched_policy active_sched_policy;
 
 void scheduler_init(void) {}
 
-void schedule_list_init(schedule_list_t* schedule_list, enum sched_policy sched_policy, list_less_func* schedule_less_func) {
+void schedule_list_init(schedule_list_t* schedule_list, enum sched_policy sched_policy, priority_getter_func* get_priority) {
     ASSERT(schedule_list);
     list_init(&schedule_list->sched_list);
     schedule_list->sched_policy = sched_policy;
-    schedule_list->schedule_less_func = schedule_less_func;
+    schedule_list->get_priority = get_priority;
 }
 
 bool schedule_list_empty(schedule_list_t* schedule_list) {
@@ -78,6 +75,15 @@ bool schedule_list_push(schedule_list_t* schedule_list, struct list_elem* elem) 
 
 /* ---------------------------------- static method --------------------------------- */
 
+static bool sche_prio_less_func(const struct list_elem* a, const struct list_elem* b, void* aux) {
+    ASSERT(a);
+    ASSERT(b);
+    ASSERT(aux);
+
+    const priority_getter_func *get_priority = aux;
+    return get_priority(a) < get_priority(b);
+}
+
 /* ------------------------- schedule methods -----------------------------*/
 
 static bool schedule_list_push_fifo (schedule_list_t* schedule_list, struct list_elem *elem) {
@@ -98,7 +104,8 @@ static bool schedule_list_push_prio (schedule_list_t* schedule_list, struct list
 static struct list_elem* schedule_list_pop_prio (schedule_list_t* schedule_list) {
     // PANIC("Unimplemented scheduler policy: \"-sched=prio\"");
     ASSERT(schedule_list);
-    return list_pop_max(&schedule_list->sched_list, schedule_list->schedule_less_func, NULL);
+    // return list_pop_max(&schedule_list->sched_list, schedule_list->schedule_less_func, NULL);
+    return list_pop_max(&schedule_list->sched_list, sche_prio_less_func, schedule_list->get_priority);
 }
 
 static bool schedule_list_push_fair (schedule_list_t* schedule_list UNUSED, struct list_elem *elem UNUSED) {

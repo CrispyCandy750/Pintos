@@ -13,13 +13,14 @@ enum sched_policy {
   SCHED_MLFQS, // Multi-level Feedback Queue Scheduler
 };
 
+typedef int priority_t;
+typedef priority_t priority_getter_func(const struct list_elem*);
+
 typedef struct {
     enum sched_policy sched_policy;
     struct list sched_list;
-    list_less_func* schedule_less_func;
+    priority_getter_func* get_priority;
 } schedule_list_t;
-
-typedef int priority_t;
 
 #define SCHED_DEFAULT SCHED_FIFO
 
@@ -31,7 +32,7 @@ extern enum sched_policy active_sched_policy;
 
 void scheduler_init(void);
 
-void schedule_list_init(schedule_list_t* schedule_list, enum sched_policy sched_policy, list_less_func* schedule_less_func);
+void schedule_list_init(schedule_list_t* schedule_list, enum sched_policy sched_policy, priority_getter_func* get_priority);
 
 bool schedule_list_empty(schedule_list_t* schedule_list);
 
