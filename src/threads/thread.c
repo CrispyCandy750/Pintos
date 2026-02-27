@@ -318,7 +318,7 @@ void thread_set_priority(priority_t new_priority) {
 }
 
 /* Returns the current thread's priority. */
-priority_t thread_get_priority(void) { return thread_current()->priority; }
+priority_t thread_get_priority(void) { return thread_get_effective_priority(thread_current()); }
 
 /* Returns the given thread's priority. */
 priority_t get_thread_elem_priority(const struct list_elem* elem) {
