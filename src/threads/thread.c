@@ -316,11 +316,11 @@ priority_t thread_get_priority(void) { return thread_current()->priority; }
 priority_t get_thread_elem_priority(const struct list_elem* elem) {
   ASSERT(elem)
   struct thread* thread = list_entry(elem, struct thread, elem);
-  return get_thread_priority(thread);
+  return thread_get_effective_priority(thread);
 }
 
 /* Returns the given thread's priority. */
-priority_t get_thread_priority(const struct thread* thread) {
+priority_t thread_get_effective_priority(const struct thread* thread) {
   ASSERT(thread);
   return thread->priority;
 }

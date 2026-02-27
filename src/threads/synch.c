@@ -367,5 +367,5 @@ void cond_broadcast(struct condition* cond, struct lock* lock) {
 static priority_t get_semaphore_elem_priority(const struct list_elem* elem) {
   ASSERT(elem);
   struct semaphore_elem *sema_elem = (struct semaphore_elem*) elem;
-  return get_thread_priority(sema_elem->thread);
+  return thread_get_effective_priority(sema_elem->thread);
 }
