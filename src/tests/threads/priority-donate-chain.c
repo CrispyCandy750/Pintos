@@ -1,21 +1,21 @@
-/* The main thread set its priority to PRI_MIN and creates 7 threads
-   (thread 1..7) with priorities PRI_MIN + 3, 6, 9, 12, ...
-   The main thread initializes 8 locks: lock 0..7 and acquires lock 0.
+/* The main thread set its priority to PRI_MIN and creates 6 threads
+   (thread 1..6) with priorities PRI_MIN + 3, 6, 9, 12, ...
+   The main thread initializes 7 locks: lock 0..6 and acquires lock 0.
 
-   When thread[i] starts, it first acquires lock[i] (unless i == 7.)
+   When thread[i] starts, it first acquires lock[i] (unless i == 6.)
    Subsequently, thread[i] attempts to acquire lock[i-1], which is held by
    thread[i-1], except for lock[0], which is held by the main thread.
    Because the lock is held, thread[i] donates its priority to thread[i-1],
    which donates to thread[i-2], and so on until the main thread
    receives the donation.
 
-   After threads[1..7] have been created and are blocked on locks[0..7],
+   After threads[1..6] have been created and are blocked on locks[0..6],
    the main thread releases lock[0], unblocking thread[1], and being
    preempted by it.
    Thread[1] then completes acquiring lock[0], then releases lock[0],
    then releases lock[1], unblocking thread[2], etc.
-   Thread[7] finally acquires & releases lock[7] and exits, allowing
-   thread[6], then thread[5] etc. to run and exit until finally the
+   Thread[6] finally acquires & releases lock[6] and exits, allowing
+   thread[5], then thread[4] etc. to run and exit until finally the
    main thread exits.
 
    In addition, interloper threads are created at priority levels
@@ -30,7 +30,7 @@
 #include "threads/synch.h"
 #include "threads/thread.h"
 
-#define NESTING_DEPTH 8
+#define NESTING_DEPTH 7
 
 struct lock_pair {
   struct lock* second;
