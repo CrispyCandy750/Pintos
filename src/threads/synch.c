@@ -163,6 +163,11 @@ void lock_init(struct lock* lock) {
   sema_init(&lock->semaphore, 1);
 }
 
+/**
+ * TODO: 1. 首先能够获取一个lock的effective priority
+ * TODO: 2.
+ */
+
 static void bind_cur_thread_and_lock(struct lock* lock) {
   ASSERT(lock != NULL);
   enum intr_level old_level = intr_disable();
@@ -226,7 +231,7 @@ bool lock_try_acquire(struct lock* lock) {
 void lock_release(struct lock* lock) {
   ASSERT(lock != NULL);
   ASSERT(lock_held_by_current_thread(lock));
-  
+
   unbind_cur_thread_and_lock(lock);
   sema_up(&lock->semaphore);
 }
@@ -238,6 +243,12 @@ bool lock_held_by_current_thread(const struct lock* lock) {
   ASSERT(lock != NULL);
 
   return lock->holder == thread_current();
+}
+
+/* Initialize the held_locks */
+void init_held_locks(held_locks_t* held_locks) {
+  ASSERT(held_locks != NULL);
+  list_init(held_locks);
 }
 
 /* Initializes a readers-writers lock */

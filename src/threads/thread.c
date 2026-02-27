@@ -323,7 +323,7 @@ priority_t get_thread_elem_priority(const struct list_elem* elem) {
   return thread_get_effective_priority(thread);
 }
 
-/* Returns the given thread's priority. */
+/* Returns the thread's effective priority. */
 priority_t thread_get_effective_priority(const struct thread* thread) {
   ASSERT(thread);
   return thread->priority;
@@ -426,7 +426,7 @@ static void init_thread(struct thread* t, const char* name, priority_t priority)
   t->priority = priority;
   t->pcb = NULL;
   t->magic = THREAD_MAGIC;
-  list_init(&t->held_locks);
+  init_held_locks(&t->held_locks);
 
   old_level = intr_disable();
   list_push_back(&all_list, &t->allelem);

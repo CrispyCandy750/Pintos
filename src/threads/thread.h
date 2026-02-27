@@ -90,7 +90,7 @@ struct thread {
   uint8_t* stack;            /* Saved stack pointer. */
   priority_t priority;  /* Thread priority. */
   struct list_elem allelem;  /* List element for all threads list. */
-  struct list held_locks;  /* locks held by this thread. */
+  held_locks_t held_locks;  /* locks held by this thread. */
 
   /* Shared between thread.c and synch.c. */
   struct list_elem elem; /* List element. */
