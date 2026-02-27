@@ -82,7 +82,7 @@ void thread_init(void) {
   ASSERT(intr_get_level() == INTR_OFF);
 
   lock_init(&tid_lock);
-  schedule_list_init(&ready_list, active_sched_policy, thread_elem_schedule_priority_less_func);
+  schedule_list_init(&ready_list, active_sched_policy, get_thread_elem_priority);
   list_init(&all_list);
 
   /* Set up a thread structure for the running thread. */
@@ -300,10 +300,25 @@ void thread_foreach(thread_action_func* func, void* aux) {
 }
 
 /* Sets the current thread's priority to NEW_PRIORITY. */
-void thread_set_priority(priority_t new_priority) { thread_current()->thread_priority = new_priority; }
+// void thread_set_priority(priority_t new_priority) { thread_current()->thread_priority = new_priority; }
+
+void thread_set_priority(priority_t new_priority) { thread_current()->thread_priority = thread_current()->effective_priority = new_priority; }
 
 /* Returns the current thread's priority. */
 priority_t thread_get_priority(void) { return thread_current()->thread_priority; }
+
+/* Returns the given thread's priority. */
+priority_t get_thread_elem_priority(const struct list_elem* elem) {
+  ASSERT(elem)
+  struct thread* thread = list_entry(elem, struct thread, elem);
+  return get_thread_priority(thread);
+}
+
+/* Returns the given thread's priority. */
+priority_t get_thread_priority(const struct thread* thread) {
+  ASSERT(thread);
+  return thread->thread_priority;
+}
 
 /* Sets the current thread's nice value to NICE. */
 void thread_set_nice(int nice UNUSED) { /* Not yet implemented. */
@@ -325,23 +340,6 @@ int thread_get_load_avg(void) {
 int thread_get_recent_cpu(void) {
   /* Not yet implemented. */
   return 0;
-}
-
-bool thread_elem_schedule_priority_less_func (const struct list_elem* a, const struct list_elem* b, void* aux UNUSED) {
-  ASSERT(a);
-  ASSERT(b);
-  
-  struct thread* thread_a = (struct thread*) a;
-  struct thread* thread_b = (struct thread*) b;
-
-  return thread_schedule_priority_less_func(thread_a, thread_b);
-}
-
-bool thread_schedule_priority_less_func(struct thread* a, struct thread* b) {
-  ASSERT(a);
-  ASSERT(b);
-
-  return a->effective_priority > b->effective_priority;
 }
 
 /* Idle thread.  Executes when no other thread is ready to run.

@@ -45,7 +45,7 @@ void sema_init(struct semaphore* sema, unsigned value) {
   ASSERT(sema != NULL);
 
   sema->value = value;
-  schedule_list_init(&sema->waiters, active_sched_policy, thread_elem_schedule_priority_less_func);
+  schedule_list_init(&sema->waiters, active_sched_policy, get_thread_elem_priority);
 }
 
 /* Down or "P" operation on a semaphore.  Waits for SEMA's value
@@ -285,7 +285,7 @@ struct semaphore_elem {
   struct thread *thread;
 };
 
-static list_less_func semaphore_elem_schedule_priority_less_func;
+static priority_getter_func get_semaphore_elem_priority;
 
 /* Initializes condition variable COND.  A condition variable
    allows one piece of code to signal a condition and cooperating
@@ -294,7 +294,7 @@ void cond_init(struct condition* cond) {
   ASSERT(cond != NULL);
 
   // list_init(&cond->old_waiters);
-  schedule_list_init(&cond->waiters, active_sched_policy, semaphore_elem_schedule_priority_less_func);
+  schedule_list_init(&cond->waiters, active_sched_policy, get_semaphore_elem_priority);
 }
 
 /* Atomically releases LOCK and waits for COND to be signaled by
@@ -364,13 +364,8 @@ void cond_broadcast(struct condition* cond, struct lock* lock) {
     cond_signal(cond, lock);
 }
 
-
-static bool semaphore_elem_schedule_priority_less_func(const struct list_elem* a, const struct list_elem* b, void* aux UNUSED) {
-  ASSERT(a);
-  ASSERT(b);
-
-  struct semaphore_elem *sema_elem_a = (struct semaphore_elem*) a;
-  struct semaphore_elem *sema_elem_b = (struct semaphore_elem*) b;
-
-  return thread_schedule_priority_less_func(sema_elem_a->thread, sema_elem_b->thread);
+static priority_t get_semaphore_elem_priority(const struct list_elem* elem) {
+  ASSERT(elem);
+  struct semaphore_elem *sema_elem = (struct semaphore_elem*) elem;
+  return get_thread_priority(sema_elem->thread);
 }

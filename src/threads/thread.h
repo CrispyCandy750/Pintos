@@ -130,8 +130,8 @@ void thread_foreach(thread_action_func*, void*);
 
 priority_t thread_get_priority(void);
 void thread_set_priority(priority_t);
-list_less_func thread_elem_schedule_priority_less_func;
-bool thread_schedule_priority_less_func(struct thread*, struct thread*);
+priority_getter_func get_thread_elem_priority;
+priority_t get_thread_priority(const struct thread*);
 
 int thread_get_nice(void);
 void thread_set_nice(int);
