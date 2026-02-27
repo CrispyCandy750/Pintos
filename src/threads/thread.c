@@ -52,6 +52,7 @@ static long long user_ticks;   /* # of timer ticks in user programs. */
 /* Scheduling. */
 #define TIME_SLICE 4          /* # of timer ticks to give each thread. */
 static unsigned thread_ticks; /* # of timer ticks since last yield. */
+static bool sche_preemptive;  /* Is thread scheduling preemptive? */
 
 static void init_thread(struct thread*, const char* name, int priority);
 static bool is_thread(struct thread*) UNUSED;
@@ -84,6 +85,7 @@ void thread_init(void) {
   lock_init(&tid_lock);
   schedule_list_init(&ready_list, active_sched_policy, get_thread_elem_priority);
   list_init(&all_list);
+  sche_preemptive = true;
 
   /* Set up a thread structure for the running thread. */
   initial_thread = running_thread();
@@ -123,7 +125,7 @@ void thread_tick(void) {
     kernel_ticks++;
 
   /* Enforce preemption. */
-  if (++thread_ticks >= TIME_SLICE)
+  if (++thread_ticks >= TIME_SLICE && sche_preemptive)
     intr_yield_on_return();
 }
 
@@ -303,7 +305,7 @@ void thread_foreach(thread_action_func* func, void* aux) {
 void thread_set_priority(priority_t new_priority) {
   priority_t old_priority = thread_current()->priority;
   thread_current()->priority = new_priority;
-  if (priority_less(new_priority, old_priority))
+  if (sche_preemptive && priority_less(new_priority, old_priority))
     thread_yield();
 }
 
