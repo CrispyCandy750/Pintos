@@ -104,16 +104,21 @@ bool sema_try_down(struct semaphore* sema) {
    This function may be called from an interrupt handler. */
 void sema_up(struct semaphore* sema) {
   enum intr_level old_level;
+  struct thread* unblocked_thread = NULL;
 
   ASSERT(sema != NULL);
 
   old_level = intr_disable();
 
-  if (!schedule_list_empty(&sema->waiters))
-    thread_unblock(list_entry(schedule_list_pop(&sema->waiters), struct thread, elem));
+  if (!schedule_list_empty(&sema->waiters)) {
+    unblocked_thread = list_entry(schedule_list_pop(&sema->waiters), struct thread, elem);
+    thread_unblock(unblocked_thread);
+  }
   
   sema->value++;
   intr_set_level(old_level);
+
+  if (unblocked_thread != NULL) thread_try_to_yield_to(unblocked_thread);
 }
 
 static void sema_test_helper(void* sema_);
