@@ -186,6 +186,10 @@ tid_t thread_create(const char* name, int priority, thread_func* function, void*
   /* Add to run queue. */
   thread_unblock(t);
 
+  if (sche_preemptive &&
+    priority_less(thread_get_effective_priority(thread_current()), thread_get_effective_priority(t)))
+    thread_yield();
+
   return tid;
 }
 
