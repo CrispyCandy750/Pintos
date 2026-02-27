@@ -324,9 +324,11 @@ priority_t get_thread_elem_priority(const struct list_elem* elem) {
 }
 
 /* Returns the thread's effective priority. */
-priority_t thread_get_effective_priority(const struct thread* thread) {
+priority_t thread_get_effective_priority(struct thread* thread) {
   ASSERT(thread);
-  return thread->priority;
+
+  priority_t highest_held_locked_priority = get_highest_held_locked_priority(&thread->held_locks);
+  return priority_less(thread->priority, highest_held_locked_priority) ? highest_held_locked_priority : thread->priority;
 }
 
 /* Sets the current thread's nice value to NICE. */
