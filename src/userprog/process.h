@@ -20,7 +20,8 @@ struct process {
   uint32_t* pagedir;          /* Page directory. */
   char process_name[16];      /* Name of the main thread */
   struct thread* main_thread; /* Pointer to main thread */
-  struct list child_status_list;  /* The exit status of child processes. */
+  struct list child_proc_status_list;  /* The exit status of child processes. */
+  struct list child_thread_status_list;  /* The exit status of child threads. */
   struct list child_threads; /* Child threads of the main thread. */
   opened_files_t *opened_files; /* Opened files. */
   struct file* process_file; /* The file corresponding to the process. */

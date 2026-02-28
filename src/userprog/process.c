@@ -99,7 +99,8 @@ struct process* new_process(const char *process_name, struct file *process_file)
 
 void free_process(struct process* pcb) {
   if (pcb == NULL) return;
-  free_all_child_status(&pcb->child_status_list);
+  free_all_child_status(&pcb->child_proc_status_list);
+  free_all_child_status(&pcb->child_thread_status_list);
   free_opened_files(pcb->opened_files);
 
   if (pcb->process_file != NULL) {
@@ -212,7 +213,7 @@ UNUSED static void start_process(void* process_exec_aux_) {
    This function will be implemented in problem 2-2.  For now, it
    does nothing. */
 int process_wait(pid_t child_pid UNUSED) {
-  shared_data_t* child_exit_status = list_remove_shared_data(&thread_current()->pcb->child_status_list, child_pid);
+  shared_data_t* child_exit_status = list_remove_shared_data(&thread_current()->pcb->child_proc_status_list, child_pid);
   if (child_exit_status == NULL) return -1;
   return (int) read_shared_data(child_exit_status);
 }
@@ -755,7 +756,7 @@ static tid_t handle_process_create_result(tid_t tid, shared_data_t *create_statu
     return TID_ERROR;
   
   if (((bool) read_shared_data(create_status)) == true) {
-    list_add_shared_data(&(thread_current()->pcb->child_status_list), tid, exit_status);
+    list_add_shared_data(&(thread_current()->pcb->child_proc_status_list), tid, exit_status);
   } else {
     free(exit_status);
     tid = TID_ERROR;
@@ -974,7 +975,8 @@ static bool process_init(struct process* pcb, const char* process_name, struct f
 
   pcb->process_file = process_file;
   pcb->pagedir = NULL;
-  list_init(&pcb->child_status_list);
+  list_init(&pcb->child_proc_status_list);
+  list_init(&pcb->child_thread_status_list);
   list_init(&pcb->child_threads);
   return true;
 }
