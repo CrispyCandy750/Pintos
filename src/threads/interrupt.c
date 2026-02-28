@@ -3,6 +3,7 @@
 #include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include "threads/flags.h"
 #include "threads/intr-stubs.h"
 #include "threads/io.h"
@@ -395,3 +396,14 @@ void intr_dump_frame(const struct intr_frame* f) {
 
 /* Returns the name of interrupt VEC. */
 const char* intr_name(uint8_t vec) { return intr_names[vec]; }
+
+/* Initialize the intr_frame for jumping to the user space. */
+bool init_intr_frame_for_user_space(struct intr_frame* if_) {
+  ASSERT(if_);
+  memset(if_, 0, sizeof *if_);
+  if_->gs = if_->fs = if_->es = if_->ds = if_->ss = SEL_UDSEG;
+  if_->cs = SEL_UCSEG;
+  if_->eflags = FLAG_IF | FLAG_MBS;
+
+  return true;
+}

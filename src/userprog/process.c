@@ -171,9 +171,7 @@ UNUSED static void start_process(void* process_exec_aux_) {
   /* Initialize interrupt frame and load executable. */
   if (success) {
     memset(&if_, 0, sizeof if_);
-    if_.gs = if_.fs = if_.es = if_.ds = if_.ss = SEL_UDSEG;
-    if_.cs = SEL_UCSEG;
-    if_.eflags = FLAG_IF | FLAG_MBS;
+    init_intr_frame_for_user_space(&if_);
     success = load(file_name, &if_.eip, &if_.esp);
   }
 

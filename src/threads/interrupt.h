@@ -63,5 +63,6 @@ void intr_yield_on_return(void);
 
 void intr_dump_frame(const struct intr_frame*);
 const char* intr_name(uint8_t vec);
+bool init_intr_frame_for_user_space(struct intr_frame*);
 
 #endif /* threads/interrupt.h */
