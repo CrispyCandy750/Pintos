@@ -188,6 +188,12 @@ bool pagedir_is_writable(uint32_t* pd, const void *vpage) {
   return pte != NULL && (*pte & PTE_W) != 0;
 }
 
+/* Returns true if the upage is not allocated. */
+bool pagedir_is_unallocated(uint32_t* pd, const void *upage) {
+  ASSERT(pd != NULL);
+  return pagedir_get_page(pd, upage) == NULL;
+}
+
 /* Loads page directory PD into the CPU's page directory base
    register. */
 void pagedir_activate(uint32_t* pd) {
