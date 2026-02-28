@@ -21,6 +21,8 @@
    of thread.h for details. */
 #define THREAD_MAGIC 0xcd6abf4b
 
+#define KERNEL_THREAD_PAGE_NUM 1
+
 /* List of processes in THREAD_READY state, that is, processes that are ready to run but not actually running. */
 static schedule_list_t ready_list;
 
@@ -160,7 +162,8 @@ tid_t thread_create(const char* name, int priority, thread_func* function, void*
   ASSERT(function != NULL);
 
   /* Allocate thread. */
-  t = palloc_get_page(PAL_ZERO);
+  // t = palloc_get_page(PAL_ZERO);
+  t = palloc_get_multiple(PAL_ZERO, THREAD_KERNEL_STACK_PAGE_NUM);
   if (t == NULL)
     return TID_ERROR;
 
@@ -500,7 +503,8 @@ void thread_switch_tail(struct thread* prev) {
      palloc().) */
   if (prev != NULL && prev->status == THREAD_DYING && prev != initial_thread) {
     ASSERT(prev != cur);
-    palloc_free_page(prev);
+    // palloc_free_page(prev);
+    palloc_free_multiple(prev, THREAD_KERNEL_STACK_PAGE_NUM);
   }
 }
 
