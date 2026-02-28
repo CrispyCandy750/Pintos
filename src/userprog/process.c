@@ -641,11 +641,13 @@ bool setup_user_stack(void** esp, uint8_t* top_uaddr) {
   kpage = palloc_get_page(PAL_USER | PAL_ZERO);
   if (kpage != NULL) {
     success = install_page(top_uaddr - PGSIZE, kpage, true);
-    if (success)
-      *esp = PHYS_BASE;
-    else
-      palloc_free_page(kpage);
+    if (success) {
+      *esp = top_uaddr;
+      pagedir_activate(thread_current()->pcb->pagedir);
+    } else
+        palloc_free_page(kpage);
   }
+
   return success;
 }
 
