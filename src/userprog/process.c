@@ -671,6 +671,12 @@ bool is_main_thread(struct thread* t, struct process* p) { return p->main_thread
 /* Gets the PID of a process */
 pid_t get_pid(struct process* p) { return (pid_t)p->main_thread->tid; }
 
+void process_add_child_thread(struct process* pcb, struct thread* tcb) {
+  ASSERT(pcb != NULL);
+  ASSERT(tcb != NULL);
+  list_push_back(&pcb->child_threads, &tcb->proc_elem);
+}
+
 /* ------------------------------------ static methods ------------------------------------- */
 
 static bool process_fork_aux_init(process_fork_aux_t* process_fork_aux, struct intr_frame* parent_frame, struct process *parent_pcb);
@@ -967,6 +973,7 @@ static bool process_init(struct process* pcb, const char* process_name, struct f
   pcb->process_file = process_file;
   pcb->pagedir = NULL;
   list_init(&pcb->child_status_list);
+  list_init(&pcb->child_threads);
   return true;
 }
 
