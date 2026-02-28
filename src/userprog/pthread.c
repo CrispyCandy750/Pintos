@@ -80,11 +80,6 @@ tid_t pthread_execute(stub_fun stub_func, pthread_fun thread_func, void* arg) {
    should be similar to start_process (). For now, it does nothing. */
 static void start_pthread(void* exec_) {
    pthread_exec_aux_t* pthread_exec_aux = (pthread_exec_aux_t*) exec_;
-   /*
-      TODO: 1. 首先应该将当前的线程与pcb绑定
-      TODO: 2. 然后应该初始化一个intr_frame, 最后使用intr_exit来退出
-      TODO: 3. 还应该设置好用户空间的参数，要不然太麻烦了
-   */
 
   // Binds current thread and PCB
    struct thread *cur_thread = thread_current();
