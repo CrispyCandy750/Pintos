@@ -9,8 +9,8 @@ static thread_func start_pthread;
 
 typedef struct {
    struct process *pcb;
-   stub_fun sf;
-   pthread_fun tf;
+   stub_fun stub_func;
+   pthread_fun thread_func;
    void* arg;
 } pthread_exec_aux_t;
 
@@ -32,27 +32,20 @@ static uint8_t *alloc_user_stack_top_addr(struct process*);
    now, it does nothing. You may find it necessary to change the
    function signature. */
 static bool setup_thread(void (**eip)(void), void** esp, pthread_exec_aux_t* pthread_exec_aux) { 
-   
-   /*
-      TODO: 1. 进程需要寻找一块没有分配过的用户地址空间，作为这个用户线程的开头吧
-      TODO: 2. 然后用setup_stack来初始化esp
-      TODO: 3. 然后需要为这个地方赋值参数吧, 这应该要靠一个frame, 这个参数应该是倒序的
-      TODO: 4. 然后设置eip为pthread_exec_aux中的一个参数嘛
-   */
 
    /* Setup the eip to the thread_func */
-   *eip = (void (*)(void)) pthread_exec_aux->sf;
+   *eip = (void (*)(void)) pthread_exec_aux->stub_func;
 
    /* Allocate the user stack memory and setup the esp */
    uint8_t* uaddr = alloc_user_stack_top_addr(pthread_exec_aux->pcb);
    if (uaddr == NULL) return false;
-   setup_user_stack(esp, uaddr);
+   if (!setup_user_stack(esp, uaddr)) return false;
 
    /* Set the argumets for stub_fun */
    struct stub_fun_frame *sff;
-   sff = *esp = (*esp) - sizeof(*sff);
+   sff = *esp = (*esp - sizeof(*sff));
    sff->eip = NULL;
-   sff->fun = pthread_exec_aux->tf;
+   sff->fun = pthread_exec_aux->thread_func;
    sff->arg = pthread_exec_aux->arg;
 
    return true;
@@ -67,10 +60,13 @@ static bool setup_thread(void (**eip)(void), void** esp, pthread_exec_aux_t* pth
    This function will be implemented in Project 2: Multithreading and
    should be similar to process_execute (). For now, it does nothing.
    */
-tid_t pthread_execute(stub_fun sf, pthread_fun tf, void* arg) { 
+tid_t pthread_execute(stub_fun stub_func, pthread_fun thread_func, void* arg) {
+
+   if (stub_func == NULL) return TID_ERROR;
+
    struct thread* cur_thread = thread_current();
 
-   pthread_exec_aux_t *pthread_exec_aux = new_pthread_exec_aux(cur_thread->pcb, sf, tf, arg);
+   pthread_exec_aux_t *pthread_exec_aux = new_pthread_exec_aux(cur_thread->pcb, stub_func, thread_func, arg);
    if (pthread_exec_aux == NULL) return TID_ERROR;
    
    return thread_create(cur_thread->name, cur_thread->priority, start_pthread, pthread_exec_aux);
@@ -84,7 +80,6 @@ tid_t pthread_execute(stub_fun sf, pthread_fun tf, void* arg) {
    should be similar to start_process (). For now, it does nothing. */
 static void start_pthread(void* exec_) {
    pthread_exec_aux_t* pthread_exec_aux = (pthread_exec_aux_t*) exec_;
-
    /*
       TODO: 1. 首先应该将当前的线程与pcb绑定
       TODO: 2. 然后应该初始化一个intr_frame, 最后使用intr_exit来退出
@@ -101,6 +96,11 @@ static void start_pthread(void* exec_) {
    init_intr_frame_for_user_space(&if_);
    if (!setup_thread(&if_.eip, &if_.esp, pthread_exec_aux))
       thread_exit();
+
+   /* Start the user process by simulating a return from an interrupt, implemented by intr_exit (in threads/intr-stubs.S).  
+     Because intr_exit takes all of its arguments on the stack in the form of a `struct intr_frame', we just point the stack pointer (%esp) to our stack frame and jump to it. */
+   asm volatile("movl %0, %%esp; jmp intr_exit" : : "g"(&if_) : "memory");
+   NOT_REACHED();
 }
 
 /* Waits for thread with TID to die, if that thread was spawned
@@ -141,13 +141,13 @@ void pthread_exit_main(void) {}
 /* -------------------------------- static methods --------------------------------- */
 
 /* Creates, initializes and returns a new pthread_exec_aux_t. */
-static pthread_exec_aux_t* new_pthread_exec_aux(struct process *pcb, stub_fun sf, pthread_fun tf, void* arg) {
+static pthread_exec_aux_t* new_pthread_exec_aux(struct process *pcb, stub_fun stub_func, pthread_fun thread_func, void* arg) {
    pthread_exec_aux_t* pthread_exec_aux = (pthread_exec_aux_t*) malloc (sizeof (pthread_exec_aux_t));
    if (pthread_exec_aux == NULL) return NULL;
 
    pthread_exec_aux->pcb = pcb;
-   pthread_exec_aux->sf = sf;
-   pthread_exec_aux->tf = tf;
+   pthread_exec_aux->stub_func = stub_func;
+   pthread_exec_aux->thread_func = thread_func;
    pthread_exec_aux->arg = arg;
 
    return pthread_exec_aux;
@@ -159,9 +159,9 @@ static uint8_t *alloc_user_stack_top_addr(struct process* pcb) {
    uint32_t *pagedir = pcb->pagedir;
    uint8_t *upage;
    uint32_t user_stack_size = (PGSIZE) * MAX_STACK_PAGES;
-   for (upage = PHYS_BASE - user_stack_size; upage >= (uint8_t*) user_stack_size; upage -= user_stack_size) {
+   for (upage = PHYS_BASE - 1; upage >= (uint8_t*) user_stack_size; upage -= user_stack_size) {
       if (pagedir_is_unallocated(pagedir, upage))
-         return (upage + user_stack_size);
+         return (upage + 1);
    }
    return NULL;
 }
