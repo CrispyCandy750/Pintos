@@ -5,6 +5,8 @@
 #include "userprog/process.h"
 #include "userprog/pagedir.h"
 
+#include <stdio.h>
+
 static thread_func start_pthread;
 
 typedef struct {
@@ -12,6 +14,7 @@ typedef struct {
    stub_fun stub_func;
    pthread_fun thread_func;
    void* arg;
+   shared_data_t *exec_status;
 } pthread_exec_aux_t;
 
 struct stub_fun_frame {
@@ -69,7 +72,13 @@ tid_t pthread_execute(stub_fun stub_func, pthread_fun thread_func, void* arg) {
    pthread_exec_aux_t *pthread_exec_aux = new_pthread_exec_aux(cur_thread->pcb, stub_func, thread_func, arg);
    if (pthread_exec_aux == NULL) return TID_ERROR;
    
-   return thread_create(cur_thread->name, cur_thread->priority, start_pthread, pthread_exec_aux);
+   tid_t tid = thread_create(cur_thread->name, cur_thread->priority + 1, start_pthread, pthread_exec_aux);
+
+   // Read the execute status of new thread.
+   bool exec_success = (bool) read_shared_data(pthread_exec_aux->exec_status);
+   free(pthread_exec_aux);
+
+   return exec_success ? tid : TID_ERROR;
 }
 
 /* A thread function that creates a new user thread and starts it
@@ -89,8 +98,13 @@ static void start_pthread(void* exec_) {
    // Initialize the interrupt frame to user space
    struct intr_frame if_;
    init_intr_frame_for_user_space(&if_);
-   if (!setup_thread(&if_.eip, &if_.esp, pthread_exec_aux))
-      thread_exit();
+   if (!setup_thread(&if_.eip, &if_.esp, pthread_exec_aux)) {
+      write_shared_data(pthread_exec_aux->exec_status, (void*) false);
+      pthread_exit();
+   }
+
+   cur_thread->exit_status = new_shared_data(NULL, 2);
+   write_shared_data(pthread_exec_aux->exec_status, (void*) true);
 
    /* Start the user process by simulating a return from an interrupt, implemented by intr_exit (in threads/intr-stubs.S).  
      Because intr_exit takes all of its arguments on the stack in the form of a `struct intr_frame', we just point the stack pointer (%esp) to our stack frame and jump to it. */
@@ -139,6 +153,9 @@ void pthread_exit_main(void) {}
 static pthread_exec_aux_t* new_pthread_exec_aux(struct process *pcb, stub_fun stub_func, pthread_fun thread_func, void* arg) {
    pthread_exec_aux_t* pthread_exec_aux = (pthread_exec_aux_t*) malloc (sizeof (pthread_exec_aux_t));
    if (pthread_exec_aux == NULL) return NULL;
+
+   pthread_exec_aux->exec_status = new_shared_data(NULL, 2);
+   if (pthread_exec_aux->exec_status == NULL) return NULL;
 
    pthread_exec_aux->pcb = pcb;
    pthread_exec_aux->stub_func = stub_func;
