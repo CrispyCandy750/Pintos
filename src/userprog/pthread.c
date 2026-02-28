@@ -15,6 +15,7 @@ typedef struct {
    pthread_fun thread_func;
    void* arg;
    shared_data_t *exec_status;
+   shared_data_t *exit_status;
 } pthread_exec_aux_t;
 
 struct stub_fun_frame {
@@ -72,10 +73,15 @@ tid_t pthread_execute(stub_fun stub_func, pthread_fun thread_func, void* arg) {
    pthread_exec_aux_t *pthread_exec_aux = new_pthread_exec_aux(cur_thread->pcb, stub_func, thread_func, arg);
    if (pthread_exec_aux == NULL) return TID_ERROR;
    
-   tid_t tid = thread_create(cur_thread->name, cur_thread->priority + 1, start_pthread, pthread_exec_aux);
+   tid_t tid = thread_create(cur_thread->name, cur_thread->priority, start_pthread, pthread_exec_aux);
 
    // Read the execute status of new thread.
    bool exec_success = (bool) read_shared_data(pthread_exec_aux->exec_status);
+   if (exec_success) 
+      list_add_shared_data(&cur_thread->pcb->child_thread_status_list, tid, pthread_exec_aux->exit_status);
+   else 
+      free(pthread_exec_aux->exit_status);
+
    free(pthread_exec_aux);
 
    return exec_success ? tid : TID_ERROR;
@@ -103,7 +109,7 @@ static void start_pthread(void* exec_) {
       pthread_exit();
    }
 
-   cur_thread->exit_status = new_shared_data(NULL, 2);
+   cur_thread->exit_status = pthread_exec_aux->exit_status;
    write_shared_data(pthread_exec_aux->exec_status, (void*) true);
 
    /* Start the user process by simulating a return from an interrupt, implemented by intr_exit (in threads/intr-stubs.S).  
@@ -119,7 +125,12 @@ static void start_pthread(void* exec_) {
 
    This function will be implemented in Project 2: Multithreading. For
    now, it does nothing. */
-tid_t pthread_join(tid_t tid UNUSED) { return -1; }
+tid_t pthread_join(tid_t tid UNUSED) {
+   shared_data_t* child_exit_status = list_remove_shared_data(&thread_current()->pcb->child_thread_status_list, tid);
+   if (child_exit_status == NULL) return TID_ERROR;
+   read_shared_data(child_exit_status);
+   return tid;
+}
 
 /* Free the current thread's resources. Most resources will
    be freed on thread_exit(), so all we have to do is deallocate the
@@ -133,6 +144,8 @@ tid_t pthread_join(tid_t tid UNUSED) { return -1; }
 void pthread_exit(void) {
    struct thread* cur_thread = thread_current();
    list_remove(&cur_thread->proc_elem);
+
+   write_shared_data(cur_thread->exit_status, (void*) true);
    thread_exit();
 }
 
@@ -156,6 +169,12 @@ static pthread_exec_aux_t* new_pthread_exec_aux(struct process *pcb, stub_fun st
 
    pthread_exec_aux->exec_status = new_shared_data(NULL, 2);
    if (pthread_exec_aux->exec_status == NULL) return NULL;
+
+   pthread_exec_aux->exit_status = new_shared_data(NULL, 2);
+   if (pthread_exec_aux->exit_status == NULL) {
+      free(pthread_exec_aux->exec_status);
+      return NULL;
+   }
 
    pthread_exec_aux->pcb = pcb;
    pthread_exec_aux->stub_func = stub_func;
