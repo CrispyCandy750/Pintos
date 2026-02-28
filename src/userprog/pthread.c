@@ -1,6 +1,8 @@
-#include "userprog/user-thread.h"
+#include "userprog/pthread.h"
 
 static thread_func start_pthread;
+
+bool setup_thread(void (**eip)(void), void** esp);
 
 /* Creates a new stack for the thread and sets up its arguments.
    Stores the thread's entry point into *EIP and its initial stack

@@ -1,5 +1,5 @@
-#ifndef USERPROG_THREAD_H
-#define USERPROG_THREAD_H
+#ifndef USERPROG_PTHREAD_H
+#define USERPROG_PTHREAD_H
 
 #include "threads/thread.h"
 

@@ -50,7 +50,6 @@ static bool load(const char* file_name, void (**eip)(void), void** esp);
 static bool copy_user_addr_space(uint32_t* parent_pd);
 static argv_t* split_command_line(const char* command_line);
 static bool pass_the_args_for_start(argv_t* argv_, void **esp);
-bool setup_thread(void (**eip)(void), void** esp);
 
 static process_exec_aux_t* new_process_exec_aux(argv_t* argv);
 static void free_process_exec_aux_t(process_exec_aux_t* process_exec_aux);

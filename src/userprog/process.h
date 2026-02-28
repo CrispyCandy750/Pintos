@@ -10,8 +10,6 @@
    the TID of the main thread of the process */
 typedef tid_t pid_t;
 
-
-
 /* The process control block for a given process. Since
    there can be multiple threads per process, we need a separate
    PCB from the TCB. All TCBs in a process will have a pointer
@@ -41,10 +39,5 @@ void process_activate(void);
 
 bool is_main_thread(struct thread*, struct process*);
 pid_t get_pid(struct process*);
-
-// tid_t pthread_execute(stub_fun, pthread_fun, void*);
-// tid_t pthread_join(tid_t);
-// void pthread_exit(void);
-// void pthread_exit_main(void);
 
 #endif /* userprog/process.h */
