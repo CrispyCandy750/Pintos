@@ -40,4 +40,7 @@ void process_activate(void);
 bool is_main_thread(struct thread*, struct process*);
 pid_t get_pid(struct process*);
 
+void process_add_child_thread(struct process*, struct thread*);
+bool setup_user_stack(void** esp, uint8_t* top_uaddr);
+
 #endif /* userprog/process.h */
