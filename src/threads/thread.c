@@ -21,7 +21,7 @@
    of thread.h for details. */
 #define THREAD_MAGIC 0xcd6abf4b
 
-#define KERNEL_THREAD_PAGE_NUM 2
+#define KERNEL_THREAD_PAGE_NUM 1
 
 /* List of processes in THREAD_READY state, that is, processes that are ready to run but not actually running. */
 static schedule_list_t ready_list;
