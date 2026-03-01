@@ -35,6 +35,7 @@ bool lock_held_by_current_thread(const struct lock*);
 void init_held_locks(held_locks_t*);
 priority_t get_highest_held_locked_priority(held_locks_t*);
 bool held_no_lock(held_locks_t* held_locks);
+void release_all_locks(held_locks_t* held_locks);
 
 /* Condition variable. */
 struct condition {

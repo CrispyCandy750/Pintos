@@ -150,6 +150,13 @@ void pthread_exit(void) {
    struct thread* cur_thread = thread_current();
    list_remove(&cur_thread->proc_elem);
 
+   // TODO: free all resource
+   /*
+      TODO: 1. free all user memory.
+      TODO: 2. free all locks.
+   */
+   release_all_locks(&cur_thread->held_locks);
+
    write_shared_data(cur_thread->exit_status, (void*) true);
    thread_exit();
 }

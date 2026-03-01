@@ -282,6 +282,16 @@ bool held_no_lock(held_locks_t* held_locks) {
   return list_empty(held_locks);
 }
 
+void release_all_locks(held_locks_t* held_locks) {
+  ASSERT(held_locks);
+  struct list_elem *e;
+  struct lock* lock;
+  for (e = list_begin(held_locks); e != list_end(held_locks); e = list_next(e)) {
+    lock = list_entry(e, struct lock, elem);
+    lock_release(lock);
+  }
+}
+
 /* Returns the highest priority in the held_locks */
 priority_t get_highest_held_locked_priority(held_locks_t* held_locks) {
   ASSERT(held_locks != NULL);
@@ -305,7 +315,6 @@ static priority_t get_lock_elem_priority(const struct list_elem* elem) {
   struct lock* lock = list_entry(elem, struct lock, elem);
   return get_highest_locked_priority(lock);
 }
-
 
 /* -------------------------------------===========----------------------------------- */
 /* -------------------------------------| rw-lock |----------------------------------- */
