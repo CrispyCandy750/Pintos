@@ -192,11 +192,6 @@ void lock_init(struct lock* lock) {
   sema_init(&lock->semaphore, 1);
 }
 
-/**
- * TODO: 1. 首先能够获取一个lock的effective priority
- * TODO: 2.
- */
-
 static void bind_cur_thread_and_lock(struct lock* lock) {
   ASSERT(lock != NULL);
   struct thread* cur_thread = thread_current();
@@ -261,8 +256,8 @@ void lock_release(struct lock* lock) {
   ASSERT(lock_held_by_current_thread(lock));
 
   enum intr_level old_level = intr_disable();
-  sema_up(&lock->semaphore);
   unbind_cur_thread_and_lock(lock);
+  sema_up(&lock->semaphore);
   intr_set_level(old_level);
 }
 
@@ -290,10 +285,6 @@ bool held_no_lock(held_locks_t* held_locks) {
 /* Returns the highest priority in the held_locks */
 priority_t get_highest_held_locked_priority(held_locks_t* held_locks) {
   ASSERT(held_locks != NULL);
-  /**
-   * TODO: 1. 应该每一个lock都能够获取其最大的priority吧
-   */
-  // 这里要遍历所有的lock, 得到其最高的priority
   if (held_no_lock(held_locks)) return -1;
 
   enum intr_level old_level = intr_disable();
