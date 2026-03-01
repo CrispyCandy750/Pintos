@@ -199,9 +199,8 @@ void lock_init(struct lock* lock) {
 
 static void bind_cur_thread_and_lock(struct lock* lock) {
   ASSERT(lock != NULL);
-  enum intr_level old_level = intr_disable();
-
   struct thread* cur_thread = thread_current();
+  enum intr_level old_level = intr_disable();
   lock->holder = cur_thread;
   list_push_back(&cur_thread->held_locks, &lock->elem);
 
@@ -261,8 +260,10 @@ void lock_release(struct lock* lock) {
   ASSERT(lock != NULL);
   ASSERT(lock_held_by_current_thread(lock));
 
-  unbind_cur_thread_and_lock(lock);
+  enum intr_level old_level = intr_disable();
   sema_up(&lock->semaphore);
+  unbind_cur_thread_and_lock(lock);
+  intr_set_level(old_level);
 }
 
 /* Returns true if the current thread holds LOCK, false
@@ -445,8 +446,11 @@ void cond_signal(struct condition* cond, struct lock* lock UNUSED) {
   ASSERT(!intr_context());
   ASSERT(lock_held_by_current_thread(lock));
 
-  if (!schedule_list_empty(&cond->waiters))
+  if (!schedule_list_empty(&cond->waiters)) {
+    lock_release(lock);
     sema_up(&list_entry(schedule_list_pop(&cond->waiters), struct semaphore_elem, elem)->semaphore);
+    lock_acquire(lock);
+  }
 }
 
 /* Wakes up all threads, if any, waiting on COND (protected by
