@@ -26,6 +26,7 @@ struct stub_fun_frame {
 
 static pthread_exec_aux_t* new_pthread_exec_aux(struct process*, stub_fun, pthread_fun, void*);
 static uint8_t *alloc_user_stack_top_addr(struct process*);
+static void free_all_user_stack(void);
 
 static void get_here(int i) {
    printf("get here: %d\n", i);
@@ -156,6 +157,7 @@ void pthread_exit(void) {
       TODO: 2. free all locks.
    */
    release_all_locks(&cur_thread->held_locks);
+   free_all_user_stack();
 
    write_shared_data(cur_thread->exit_status, (void*) true);
    thread_exit();
@@ -173,6 +175,24 @@ void pthread_exit_main(void) {}
 
 
 /* -------------------------------- static methods --------------------------------- */
+
+/* Free all user stacks in current thread. */
+static void free_all_user_stack(void) {
+   struct thread* cur_thread = thread_current();
+   uint8_t* upage = cur_thread->user_stack - PGSIZE;
+   if (upage == NULL) return;
+   uint8_t* kpage;
+   uint32_t* pagedir = cur_thread->pcb->pagedir;
+
+   for (int i = 0; i < MAX_STACK_PAGES; i++, upage -= PGSIZE) {
+      kpage = pagedir_get_page(pagedir, upage);
+      if (kpage == NULL) return;
+      palloc_free_page(kpage);
+      pagedir_clear_page(pagedir, upage);
+   }
+   pagedir_activate(pagedir);
+
+}
 
 /* Creates, initializes and returns a new pthread_exec_aux_t. */
 static pthread_exec_aux_t* new_pthread_exec_aux(struct process *pcb, stub_fun stub_func, pthread_fun thread_func, void* arg) {
