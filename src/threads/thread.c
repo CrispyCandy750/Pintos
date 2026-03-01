@@ -21,7 +21,7 @@
    of thread.h for details. */
 #define THREAD_MAGIC 0xcd6abf4b
 
-#define KERNEL_THREAD_PAGE_NUM 1
+#define KERNEL_THREAD_PAGE_NUM 2
 
 /* List of processes in THREAD_READY state, that is, processes that are ready to run but not actually running. */
 static schedule_list_t ready_list;
@@ -67,6 +67,7 @@ static void kernel_thread(thread_func*, void* aux);
 static void idle(void* aux UNUSED);
 static struct thread* running_thread(void);
 static struct thread* next_thread_to_run(void);
+static bool is_priority_preemptive(void);
 
 /* Initializes the threading system by transforming the code
    that's currently running into a thread.  This can't work in
@@ -254,6 +255,10 @@ struct thread* thread_current(void) {
      recursion can cause stack overflow. */
   ASSERT(is_thread(t));
   ASSERT(t->status == THREAD_RUNNING);
+  // if (t->status != THREAD_RUNNING) {
+  //   printf("tid = %d, t_name = %s\n", t->tid, t->name);
+  //   thread_exit();
+  // }
 
   return t;
 }
@@ -294,7 +299,7 @@ void thread_yield(void) {
 
 /* Yields the CPU if the priority of t is higher than current thread. */
 void thread_try_to_yield_to(struct thread* t) {
-  if (sche_preemptive && !intr_context() &&
+  if (is_priority_preemptive() && !intr_context() &&
     priority_less(thread_get_effective_priority(thread_current()), thread_get_effective_priority(t)))
     thread_yield();
 }
@@ -316,7 +321,7 @@ void thread_foreach(thread_action_func* func, void* aux) {
 void thread_set_priority(priority_t new_priority) {
   priority_t old_priority = thread_current()->priority;
   thread_current()->priority = new_priority;
-  if (sche_preemptive && priority_less(new_priority, old_priority))
+  if (is_priority_preemptive() && priority_less(new_priority, old_priority))
     thread_yield();
 }
 
@@ -333,7 +338,7 @@ priority_t get_thread_elem_priority(const struct list_elem* elem) {
 /* Returns the thread's effective priority. */
 priority_t thread_get_effective_priority(struct thread* thread) {
   ASSERT(thread);
-
+  
   priority_t highest_held_locked_priority = get_highest_held_locked_priority(&thread->held_locks);
   return priority_less(thread->priority, highest_held_locked_priority) ? highest_held_locked_priority : thread->priority;
 }
@@ -506,6 +511,11 @@ void thread_switch_tail(struct thread* prev) {
     // palloc_free_page(prev);
     palloc_free_multiple(prev, KERNEL_THREAD_PAGE_NUM);
   }
+}
+
+/* Returns true if the thread is preemptive. */
+bool is_priority_preemptive(void) {
+  return sche_preemptive && active_sched_policy == SCHED_PRIO;
 }
 
 /* Schedules a new thread.  At entry, interrupts must be off and
