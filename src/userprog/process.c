@@ -639,7 +639,7 @@ static bool load_segment(struct file* file, off_t ofs, uint8_t* upage, uint32_t 
 bool setup_user_stack(void** esp, uint8_t* top_uaddr) {
   void* upage = top_uaddr - PGSIZE;
   if (allocate_user_stack_page(upage)) {
-    *esp = top_uaddr;
+    thread_current()->user_stack = *esp = top_uaddr;
     return true;
   }
   return false;

@@ -88,6 +88,7 @@ struct thread {
   enum thread_status status; /* Thread state. */
   char name[16];             /* Name (for debugging purposes). */
   uint8_t* stack;            /* Saved stack pointer. */
+  uint8_t* user_stack;   /* The stack pointer of user space. */
   priority_t priority;  /* Thread priority. */
   struct list_elem allelem;  /* List element for all threads list. */
   held_locks_t held_locks;  /* locks held by this thread. */
