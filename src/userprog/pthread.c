@@ -27,6 +27,11 @@ struct stub_fun_frame {
 static pthread_exec_aux_t* new_pthread_exec_aux(struct process*, stub_fun, pthread_fun, void*);
 static uint8_t *alloc_user_stack_top_addr(struct process*);
 
+static void get_here(int i) {
+   printf("get here: %d\n", i);
+   pthread_exit();
+}
+
 /* Creates a new stack for the thread and sets up its arguments.
    Stores the thread's entry point into *EIP and its initial stack
    pointer into *ESP. Handles all cleanup if unsuccessful. Returns
@@ -168,11 +173,15 @@ static pthread_exec_aux_t* new_pthread_exec_aux(struct process *pcb, stub_fun st
    if (pthread_exec_aux == NULL) return NULL;
 
    pthread_exec_aux->exec_status = new_shared_data(NULL, 2);
-   if (pthread_exec_aux->exec_status == NULL) return NULL;
+   if (pthread_exec_aux->exec_status == NULL) {
+      free(pthread_exec_aux);
+      return NULL;
+   }
 
    pthread_exec_aux->exit_status = new_shared_data(NULL, 2);
    if (pthread_exec_aux->exit_status == NULL) {
       free(pthread_exec_aux->exec_status);
+      free(pthread_exec_aux);
       return NULL;
    }
 
