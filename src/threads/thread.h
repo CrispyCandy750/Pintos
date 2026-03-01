@@ -98,6 +98,7 @@ struct thread {
   /* Owned by process.c. */
   struct process* pcb; /* Process control block if this thread is a userprog */
   struct shared_data* exit_status;
+  struct list_elem proc_elem;  /* Stored in process child_thread_list. */
 #endif
 
   /* Owned by thread.c. */
