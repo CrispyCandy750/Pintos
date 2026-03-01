@@ -8,10 +8,12 @@
 #include "threads/vaddr.h"
 #include "threads/palloc.h"
 #include "threads/malloc.h"
+#include "threads/synch.h"
 #include "userprog/process.h"
 #include "userprog/pagedir.h"
 #include "userprog/proc-filesys.h"
 #include "userprog/shared-data.h"
+#include "userprog/pthread.h"
 #include "devices/shutdown.h"
 
 #define EXEC_FAILURE -1
@@ -367,8 +369,14 @@ static bool syscall_remove_handler(uint32_t* args) {
  * @brief the handler of SYS_PTHREAD_CREATE syscall.
  * @note syscall function prototype: lib/user/syscall.c: tid_t sys_pthread_create(stub_fun sfun, pthread_fun tfun, const void* arg)
  */
-static tid_t syscall_sys_pthread_create_handler(uint32_t* args UNUSED) {
-  PANIC("This function is not implemented");
+static tid_t syscall_sys_pthread_create_handler(uint32_t* args) {
+
+  stub_fun sf = (stub_fun) get_user_uint32(&args[1]);
+  pthread_fun tf = (pthread_fun) get_user_uint32(&args[2]);
+  void* arg = (void*) get_user_uint32(&args[3]);
+
+  return pthread_execute(sf, tf, arg);
+  
 }
 
 /**
@@ -376,15 +384,17 @@ static tid_t syscall_sys_pthread_create_handler(uint32_t* args UNUSED) {
  * @note syscall function prototype: lib/user/syscall.c: void sys_pthread_exit()
  */
 static void syscall_sys_pthread_exit_handler(void) {
-  PANIC("This function is not implemented");
+  // PANIC("This function is not implemented");
+  pthread_exit();
 }
 
 /**
  * @brief the handler of SYS_PTHREAD_JOIN syscall.
  * @note syscall function prototype: lib/user/syscall.c: tid_t sys_pthread_join(tid_t tid)
  */
-static tid_t syscall_sys_pthread_join_handler(uint32_t* args UNUSED) {
-  PANIC("This function is not implemented");
+static tid_t syscall_sys_pthread_join_handler(uint32_t* args) {
+  tid_t tid = (tid_t) get_user_uint32(&args[1]);
+  return pthread_join(tid);
 }
 
 /**
@@ -392,7 +402,7 @@ static tid_t syscall_sys_pthread_join_handler(uint32_t* args UNUSED) {
  * @note syscall function prototype: lib/user/syscall.c: tid_t get_tid(void)
  */
 static tid_t syscall_get_tid_handler(void) {
-  PANIC("This function is not implemented");
+  return thread_current()->tid;
 }
 
 /* User-level synchronization syscalls */
@@ -400,16 +410,21 @@ static tid_t syscall_get_tid_handler(void) {
  * @brief the handler of LOCK_INIT syscall.
  * @note syscall function prototype: lib/user/syscall.c: bool lock_init(lock_t* lock)
  */
-static bool syscall_lock_init_handler(uint32_t* args UNUSED) {
-  PANIC("This function is not implemented");
+static bool syscall_lock_init_handler(uint32_t* args) {
+  // PANIC("This function is not implemented");
+  struct lock* lock = (struct lock*) get_user_uint32(&args[1]);
+  lock_init(lock);
+  return true;
 }
 
 /**
  * @brief the handler of LOCK_ACQUIRE syscall.
  * @note syscall function prototype: lib/user/syscall.c: void lock_acquire(lock_t* lock)
  */
-static bool syscall_lock_acquire_handler(uint32_t* args UNUSED) {
-  PANIC("This function is not implemented");
+static bool syscall_lock_acquire_handler(uint32_t* args) {
+  struct lock* lock = (struct lock*) get_user_uint32(&args[1]);
+  lock_acquire(lock);
+  return true;
 }
 
 /**
@@ -417,15 +432,20 @@ static bool syscall_lock_acquire_handler(uint32_t* args UNUSED) {
  * @note syscall function prototype: lib/user/syscall.c: void lock_release(lock_t* lock)
  */
 static bool syscall_lock_release_handler(uint32_t* args UNUSED) {
-  PANIC("This function is not implemented");
+  struct lock* lock = (struct lock*) get_user_uint32(&args[1]);
+  lock_release(lock);
+  return true;
 }
 
 /**
  * @brief the handler of SEMA_INIT syscall.
  * @note syscall function prototype: lib/user/syscall.c: bool sema_init(sema_t* sema, int val)
  */
-static bool syscall_sema_init_handler(uint32_t* args UNUSED) {
-  PANIC("This function is not implemented");
+static bool syscall_sema_init_handler(uint32_t* args) {
+  struct semaphore* sema = (struct semaphore*) get_user_uint32(&args[1]);
+  int val = (int) get_user_uint32(&args[2]);
+  sema_init(sema, val);
+  return true;
 }
 
 /**
@@ -433,7 +453,9 @@ static bool syscall_sema_init_handler(uint32_t* args UNUSED) {
  * @note syscall function prototype: lib/user/syscall.c: void sema_down(sema_t* sema)
  */
 static bool syscall_sema_down_handler(uint32_t* args UNUSED) {
-  PANIC("This function is not implemented");
+  struct semaphore* sema = (struct semaphore*) get_user_uint32(&args[1]);
+  sema_down(sema);
+  return true;
 }
 
 /**
@@ -441,7 +463,9 @@ static bool syscall_sema_down_handler(uint32_t* args UNUSED) {
  * @note syscall function prototype: lib/user/syscall.c: void sema_up(sema_t* sema)
  */
 static bool syscall_sema_up_handler(uint32_t* args UNUSED) {
-  PANIC("This function is not implemented");
+  struct semaphore* sema = (struct semaphore*) get_user_uint32(&args[1]);
+  sema_up(sema);
+  return true;
 }
 
 
