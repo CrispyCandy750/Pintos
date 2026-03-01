@@ -535,6 +535,7 @@ done:
 /* load() helpers. */
 
 static bool install_page(void* upage, void* kpage, bool writable);
+static bool allocate_user_stack_page(void* upage);
 
 /* Checks whether PHDR describes a valid, loadable segment in
    FILE and returns true if so, false otherwise. */
@@ -636,16 +637,25 @@ static bool load_segment(struct file* file, off_t ofs, uint8_t* upage, uint32_t 
 /* Create a minimal stack by mapping a zeroed page at the top of
    user virtual memory. */
 bool setup_user_stack(void** esp, uint8_t* top_uaddr) {
-  uint8_t* kpage;
+  void* upage = top_uaddr - PGSIZE;
+  if (allocate_user_stack_page(upage)) {
+    *esp = top_uaddr;
+    return true;
+  }
+  return false;
+}
+
+/* Allocate a kpage to map the upage */
+static bool allocate_user_stack_page(void* upage) {
+  uint8_t *kpage;
   bool success = false;
 
   kpage = palloc_get_page(PAL_USER | PAL_ZERO);
   if (kpage != NULL) {
-    success = install_page(top_uaddr - PGSIZE, kpage, true);
-    if (success) {
-      *esp = top_uaddr;
+    success = install_page(upage, kpage, true);
+    if (success) 
       pagedir_activate(thread_current()->pcb->pagedir);
-    } else
+    else
         palloc_free_page(kpage);
   }
 
